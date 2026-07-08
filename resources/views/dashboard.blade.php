@@ -87,19 +87,19 @@
                             <i class="fas fa-paper-plane text-green-600 text-lg"></i>
                         </div>
                         <div class="text-right">
-                            <p class="text-3xl font-bold text-gray-900">{{ $pendingApprovalsStats['stats']['on_progress'] ?? 0 }}</p>
-                            <p class="text-xs text-gray-500 mt-0.5">On Progress</p>
+                            <p class="text-3xl font-bold text-gray-900">{{ $pendingApprovalsStats['stats']['pending'] ?? 0 }}</p>
+                            <p class="text-xs text-gray-500 mt-0.5">Need Action</p>
                         </div>
                     </div>
                     <h3 class="font-semibold text-gray-900 mb-2 text-sm group-hover:text-green-600 transition">Pending Approvals</h3>
                     <div class="flex items-center gap-2 mb-3">
-                        @if(($pendingApprovalsStats['stats']['on_progress'] ?? 0) == 0)
+                        @if(($pendingApprovalsStats['stats']['pending'] ?? 0) == 0)
                         <span class="text-[10px] bg-green-50 text-green-700 px-2 py-0.5 rounded-full font-medium border border-green-100">
                             Semua sudah diproses
                         </span>
                         @else
                         <span class="text-[10px] bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full font-medium border border-amber-100">
-                            {{ $pendingApprovalsStats['stats']['on_progress'] }} pengajuan yg perlu keputusan
+                            {{ $pendingApprovalsStats['stats']['pending'] }} pengajuan yg perlu keputusan
                         </span>
                         @endif
                     </div>
