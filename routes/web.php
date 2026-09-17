@@ -345,6 +345,7 @@ Route::middleware('auth')->group(function () {
     Route::get('ajax/workflows/{workflow}/steps', [ApprovalWorkflowController::class, 'getSteps'])->name('api.workflows.steps');
     Route::get('ajax/master-items/by-type/{typeId}', [MasterItemController::class, 'getByType'])->name('api.master-items.by-type');
     Route::get('ajax/master-items/by-category/{categoryId}', [MasterItemController::class, 'getByCategory'])->name('api.master-items.by-category');
+    Route::get('ajax/master-items/search', [MasterItemController::class, 'search'])->name('api.master-items.search');
     Route::get('ajax/approval-requests/master-items', [ApprovalRequestController::class, 'getMasterItems'])->name('api.approval-requests.master-items');
     Route::get('ajax/approval-requests/workflow-for-item-type/{itemTypeId}', [ApprovalRequestController::class, 'getWorkflowForItemType'])->name('api.approval-requests.workflow-for-item-type');
     // Generic item lookup endpoints (suggest and resolve/create)

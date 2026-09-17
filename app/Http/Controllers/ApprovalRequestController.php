@@ -30,7 +30,7 @@ class ApprovalRequestController extends Controller
     {
         $query = ApprovalRequest::query();
 
-        // Search filter (request-level)
+        // Search filter (request + item level)
         if ($request->filled('search')) {
             $search = $request->search;
             $query->where(function($q) use ($search) {
@@ -38,9 +38,20 @@ class ApprovalRequestController extends Controller
                   ->orWhereHas('submissionType', function($st) use ($search) {
                       $st->where('name', 'like', "%{$search}%");
                   })
-                  ->orWhereHas('requester', function($q) use ($search) {
-                      $q->where('name', 'like', "%{$search}%");
+                  ->orWhereHas('requester', function($rq) use ($search) {
+                      $rq->where('name', 'like', "%{$search}%");
+                  })
+                  ->orWhereHas('items.masterItem', function($iq) use ($search) {
+                      $iq->where('name', 'like', "%{$search}%")
+                         ->orWhere('code', 'like', "%{$search}%");
                   });
+            });
+        }
+        // Master item filter (per-item)
+        $masterItemId = $request->filled('master_item_id') ? (int) $request->master_item_id : null;
+        if ($masterItemId) {
+            $query->whereHas('items', function($q) use ($masterItemId) {
+                $q->where('master_item_id', $masterItemId);
             });
         }
         // Status filter (per-item)
@@ -81,9 +92,31 @@ class ApprovalRequestController extends Controller
 
         // Flatten to per-item rows
         $rows = [];
+        $searchTerm = strtolower(trim((string) $request->input('search', '')));
         foreach ($requests as $req) {
             $piByItem = ($req->purchasingItems ?? collect())->keyBy('master_item_id');
             foreach ($req->items as $item) {
+                // Per-item filters (master item id)
+                if ($masterItemId && (int) $item->master_item_id !== (int) $masterItemId) {
+                    continue;
+                }
+
+                // Per-item search: keep a row if the item itself matches OR the request-level matched
+                if ($searchTerm !== '') {
+                    $masterItem = $item->masterItem;
+                    $itemMatches = $masterItem && (
+                        str_contains(strtolower((string) $masterItem->name), $searchTerm)
+                        || str_contains(strtolower((string) $masterItem->code), $searchTerm)
+                    );
+                    $requestMatches = str_contains(strtolower((string) $req->request_number), $searchTerm)
+                        || ($req->submissionType && str_contains(strtolower((string) $req->submissionType->name), $searchTerm))
+                        || ($req->requester && str_contains(strtolower((string) $req->requester->name), $searchTerm));
+
+                    if (!$itemMatches && !$requestMatches) {
+                        continue;
+                    }
+                }
+
                 $row = new \stdClass();
                 $row->request = $req;
                 $row->item = $item->masterItem; // Access the related MasterItem
@@ -100,8 +133,11 @@ class ApprovalRequestController extends Controller
 
         $workflows = ApprovalWorkflow::where('is_active', true)->get();
         $departmentsMap = Department::pluck('name', 'id');
+        $selectedMasterItemLabel = $masterItemId
+            ? MasterItem::find($masterItemId)?->name
+            : null;
         
-        return view('approval-requests.index', compact('items', 'workflows', 'departmentsMap'));
+        return view('approval-requests.index', compact('items', 'workflows', 'departmentsMap', 'selectedMasterItemLabel'));
     }
 
     /**
@@ -939,14 +975,26 @@ class ApprovalRequestController extends Controller
     {
         $query = auth()->user()->approvalRequests();
 
-        // Search filter (request-level)
+        // Search filter (request + item level)
         if ($request->filled('search')) {
             $search = $request->search;
             $query->where(function($q) use ($search) {
                 $q->where('request_number', 'like', "%{$search}%")
                   ->orWhereHas('submissionType', function($st) use ($search) {
                       $st->where('name', 'like', "%{$search}%");
+                  })
+                  ->orWhereHas('items.masterItem', function($iq) use ($search) {
+                      $iq->where('name', 'like', "%{$search}%")
+                         ->orWhere('code', 'like', "%{$search}%");
                   });
+            });
+        }
+
+        // Master item filter (per-item)
+        $masterItemId = $request->filled('master_item_id') ? (int) $request->master_item_id : null;
+        if ($masterItemId) {
+            $query->whereHas('items', function($q) use ($masterItemId) {
+                $q->where('master_item_id', $masterItemId);
             });
         }
 
@@ -972,9 +1020,28 @@ class ApprovalRequestController extends Controller
 
         // Flatten
         $rows = [];
+        $searchTerm = strtolower(trim((string) $request->input('search', '')));
         foreach ($requests as $req) {
             $piByItem = ($req->purchasingItems ?? collect())->keyBy('master_item_id');
             foreach ($req->items as $item) {
+                if ($masterItemId && (int) $item->master_item_id !== (int) $masterItemId) {
+                    continue;
+                }
+
+                if ($searchTerm !== '') {
+                    $masterItem = $item->masterItem;
+                    $itemMatches = $masterItem && (
+                        str_contains(strtolower((string) $masterItem->name), $searchTerm)
+                        || str_contains(strtolower((string) $masterItem->code), $searchTerm)
+                    );
+                    $requestMatches = str_contains(strtolower((string) $req->request_number), $searchTerm)
+                        || ($req->submissionType && str_contains(strtolower((string) $req->submissionType->name), $searchTerm));
+
+                    if (!$itemMatches && !$requestMatches) {
+                        continue;
+                    }
+                }
+
                 $row = new \stdClass();
                 $row->request = $req;
                 $row->item = $item->masterItem;
@@ -988,6 +1055,9 @@ class ApprovalRequestController extends Controller
         $items = $this->paginateArray($rows, (int)($request->get('per_page', 10)), $request);
 
         $departmentsMap = Department::pluck('name', 'id');
+        $selectedMasterItemLabel = $masterItemId
+            ? MasterItem::find($masterItemId)?->name
+            : null;
         
         // Calculate status counts for My Requests
         // Count items by status where requester is current user
@@ -1011,7 +1081,7 @@ class ApprovalRequestController extends Controller
             'done' => $statusCounts['done'] ?? 0,
         ];
 
-        return view('approval-requests.my-requests', compact('items', 'departmentsMap', 'statusCounts'));
+        return view('approval-requests.my-requests', compact('items', 'departmentsMap', 'statusCounts', 'selectedMasterItemLabel'));
     }
 
     public function pendingApprovals(Request $request)
@@ -1123,18 +1193,29 @@ class ApprovalRequestController extends Controller
             }
         }
 
-        // Search filter (request fields)
+        // Search filter (request fields + item name/code)
         if ($request->filled('search')) {
             $search = $request->search;
-            $query->whereHas('approvalRequest', function($q) use ($search) {
-                $q->where('request_number', 'like', "%{$search}%")
-                  ->orWhereHas('submissionType', function($st) use ($search) {
-                      $st->where('name', 'like', "%{$search}%");
-                  })
-                  ->orWhereHas('requester', function($q) use ($search) {
-                      $q->where('name', 'like', "%{$search}%");
-                  });
+            $query->where(function($q) use ($search) {
+                $q->whereHas('approvalRequest', function($rq) use ($search) {
+                    $rq->where('request_number', 'like', "%{$search}%")
+                       ->orWhereHas('submissionType', function($st) use ($search) {
+                           $st->where('name', 'like', "%{$search}%");
+                       })
+                       ->orWhereHas('requester', function($u) use ($search) {
+                           $u->where('name', 'like', "%{$search}%");
+                       });
+                })
+                ->orWhereHas('masterItem', function($iq) use ($search) {
+                    $iq->where('name', 'like', "%{$search}%")
+                       ->orWhere('code', 'like', "%{$search}%");
+                });
             });
+        }
+
+        // Master item filter (per-item)
+        if ($request->filled('master_item_id')) {
+            $query->where('master_item_id', (int) $request->master_item_id);
         }
 
         // Eager load for per-item approval
@@ -1199,6 +1280,9 @@ class ApprovalRequestController extends Controller
         $pendingItems = $this->paginateArray($rows, (int)($request->get('per_page', 10)), $request);
 
         $departmentsMap = Department::pluck('name', 'id');
+        $selectedMasterItemLabel = $request->filled('master_item_id')
+            ? \App\Models\MasterItem::find((int) $request->master_item_id)?->name
+            : null;
         
         // Get counts for tabs (only pending steps)
         $baseQuery = \App\Models\ApprovalItemStep::where(function($q) use ($userDepartments, $userRoles, $user) {
@@ -1356,7 +1440,8 @@ class ApprovalRequestController extends Controller
             'departmentsMap',
             'approvalPhasePendingCount',
             'releasePhasePendingCount',
-            'statusCounts'
+            'statusCounts',
+            'selectedMasterItemLabel'
         ));
     }
 

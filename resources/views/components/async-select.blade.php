@@ -28,7 +28,7 @@
          x-transition:leave="transition ease-in duration-75"
          x-transition:leave-start="opacity-100 scale-100"
          x-transition:leave-end="opacity-0 scale-95"
-         class="absolute z-50 mt-1 min-w-[200px] w-full bg-white border border-gray-200 rounded-lg shadow-lg"
+         class="absolute z-[99] mt-1 min-w-[200px] w-full bg-white border border-gray-200 rounded-lg shadow-lg"
          style="display:none;">
 
         <div class="p-2 border-b border-gray-100">

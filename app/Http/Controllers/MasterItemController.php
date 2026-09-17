@@ -235,10 +235,15 @@ class MasterItemController extends Controller
         $query = $request->get('q', '');
         $itemTypeId = $request->get('item_type_id');
         
-        $itemsQuery = MasterItem::active()
-            ->where(function($q) use ($query) {
+        $itemsQuery = MasterItem::where(function($q) use ($query) {
                 $q->where('name', 'like', "%{$query}%")
                   ->orWhere('code', 'like', "%{$query}%");
+            })
+            // Hanya item yang benar-benar dipakai di approval request (sesuai yang muncul di tabel)
+            ->whereIn('id', function($sub) {
+                $sub->select('master_item_id')
+                    ->from('approval_request_items')
+                    ->whereNotNull('master_item_id');
             });
             
         // Filter by item type if specified
@@ -247,7 +252,7 @@ class MasterItemController extends Controller
         }
         
         $items = $itemsQuery->with(['itemType', 'itemCategory', 'commodity', 'unit'])
-            ->limit(10)
+            ->limit(20)
             ->get();
             
         return response()->json($items);

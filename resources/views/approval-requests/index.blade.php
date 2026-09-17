@@ -22,7 +22,7 @@
                     <div class="flex-1 max-w-md">
                         <div class="relative">
                             <input type="text" name="search" value="{{ request('search') }}" 
-                                   placeholder="Cari request..."
+                                   placeholder="Cari request / item..."
                                    class="w-full h-9 pl-9 pr-3 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
                             <svg class="absolute left-3 top-2.5 h-4 w-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
@@ -37,6 +37,13 @@
                         <option value="rejected" {{ request('status') === 'rejected' ? 'selected' : '' }}>Rejected</option>
                         <option value="cancelled" {{ request('status') === 'cancelled' ? 'selected' : '' }}>Cancelled</option>
                     </select>
+                    
+                    <x-async-select
+                        name="master_item_id"
+                        placeholder="Semua Item"
+                        :endpoint="route('api.master-items.search')"
+                        :value="request('master_item_id', '')"
+                        :selected-label="$selectedMasterItemLabel ?? ''" />
                     
                     <!-- Advanced Filters (collapsible) -->
                     <div x-data="{ showAdvanced: false }" class="flex items-center gap-2">
