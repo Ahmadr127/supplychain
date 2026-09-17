@@ -232,12 +232,12 @@ class MasterItemController extends Controller
 
     public function search(Request $request)
     {
-        $query = $request->get('q', '');
+        $query = strtolower(trim((string) $request->get('q', '')));
         $itemTypeId = $request->get('item_type_id');
         
         $itemsQuery = MasterItem::where(function($q) use ($query) {
-                $q->where('name', 'like', "%{$query}%")
-                  ->orWhere('code', 'like', "%{$query}%");
+                $q->whereRaw('LOWER(master_items.name) LIKE ?', ["%{$query}%"])
+                  ->orWhereRaw('LOWER(master_items.code) LIKE ?', ["%{$query}%"]);
             })
             // Hanya item yang benar-benar dipakai di approval request (sesuai yang muncul di tabel)
             ->whereIn('id', function($sub) {

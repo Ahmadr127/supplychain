@@ -30,20 +30,20 @@ class ApprovalRequestController extends Controller
     {
         $query = ApprovalRequest::query();
 
-        // Search filter (request + item level)
+        // Search filter (request + item level, case-insensitive)
         if ($request->filled('search')) {
-            $search = $request->search;
+            $search = strtolower((string) $request->search);
             $query->where(function($q) use ($search) {
-                $q->where('request_number', 'like', "%{$search}%")
+                $q->whereRaw('LOWER(approval_requests.request_number) LIKE ?', ["%{$search}%"])
                   ->orWhereHas('submissionType', function($st) use ($search) {
-                      $st->where('name', 'like', "%{$search}%");
+                      $st->whereRaw('LOWER(submission_types.name) LIKE ?', ["%{$search}%"]);
                   })
                   ->orWhereHas('requester', function($rq) use ($search) {
-                      $rq->where('name', 'like', "%{$search}%");
+                      $rq->whereRaw('LOWER(users.name) LIKE ?', ["%{$search}%"]);
                   })
                   ->orWhereHas('items.masterItem', function($iq) use ($search) {
-                      $iq->where('name', 'like', "%{$search}%")
-                         ->orWhere('code', 'like', "%{$search}%");
+                      $iq->whereRaw('LOWER(master_items.name) LIKE ?', ["%{$search}%"])
+                         ->orWhereRaw('LOWER(master_items.code) LIKE ?', ["%{$search}%"]);
                   });
             });
         }
@@ -975,17 +975,17 @@ class ApprovalRequestController extends Controller
     {
         $query = auth()->user()->approvalRequests();
 
-        // Search filter (request + item level)
+        // Search filter (request + item level, case-insensitive)
         if ($request->filled('search')) {
-            $search = $request->search;
+            $search = strtolower((string) $request->search);
             $query->where(function($q) use ($search) {
-                $q->where('request_number', 'like', "%{$search}%")
+                $q->whereRaw('LOWER(approval_requests.request_number) LIKE ?', ["%{$search}%"])
                   ->orWhereHas('submissionType', function($st) use ($search) {
-                      $st->where('name', 'like', "%{$search}%");
+                      $st->whereRaw('LOWER(submission_types.name) LIKE ?', ["%{$search}%"]);
                   })
                   ->orWhereHas('items.masterItem', function($iq) use ($search) {
-                      $iq->where('name', 'like', "%{$search}%")
-                         ->orWhere('code', 'like', "%{$search}%");
+                      $iq->whereRaw('LOWER(master_items.name) LIKE ?', ["%{$search}%"])
+                         ->orWhereRaw('LOWER(master_items.code) LIKE ?', ["%{$search}%"]);
                   });
             });
         }
@@ -1193,22 +1193,22 @@ class ApprovalRequestController extends Controller
             }
         }
 
-        // Search filter (request fields + item name/code)
+        // Search filter (request fields + item name/code, case-insensitive)
         if ($request->filled('search')) {
-            $search = $request->search;
+            $search = strtolower((string) $request->search);
             $query->where(function($q) use ($search) {
                 $q->whereHas('approvalRequest', function($rq) use ($search) {
-                    $rq->where('request_number', 'like', "%{$search}%")
+                    $rq->whereRaw('LOWER(approval_requests.request_number) LIKE ?', ["%{$search}%"])
                        ->orWhereHas('submissionType', function($st) use ($search) {
-                           $st->where('name', 'like', "%{$search}%");
+                           $st->whereRaw('LOWER(submission_types.name) LIKE ?', ["%{$search}%"]);
                        })
                        ->orWhereHas('requester', function($u) use ($search) {
-                           $u->where('name', 'like', "%{$search}%");
+                           $u->whereRaw('LOWER(users.name) LIKE ?', ["%{$search}%"]);
                        });
                 })
                 ->orWhereHas('masterItem', function($iq) use ($search) {
-                    $iq->where('name', 'like', "%{$search}%")
-                       ->orWhere('code', 'like', "%{$search}%");
+                    $iq->whereRaw('LOWER(master_items.name) LIKE ?', ["%{$search}%"])
+                       ->orWhereRaw('LOWER(master_items.code) LIKE ?', ["%{$search}%"]);
                 });
             });
         }
