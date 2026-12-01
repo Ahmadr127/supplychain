@@ -247,11 +247,11 @@
                             </div>
                             @endif
                             
-                            <!-- Spesifikasi Technical Support (TS) -->
+                            <!-- Mememrlukan Saran Spesifikasi Technical Expert -->
                             @if($item->needs_ts)
                             <div class="mt-3 pt-3 border-t border-gray-200">
                                 <div class="text-xs font-semibold text-gray-700 mb-2">
-                                    <i class="fas fa-tools mr-1 text-blue-600"></i>Spesifikasi Technical Support (TS)
+                                    <i class="fas fa-tools mr-1 text-blue-600"></i>Mememrlukan Saran Spesifikasi Technical Expert
                                 </div>
                                 <div class="bg-blue-50 rounded-md p-3 border border-blue-100">
                                     <div class="flex items-center gap-2 mb-2">
