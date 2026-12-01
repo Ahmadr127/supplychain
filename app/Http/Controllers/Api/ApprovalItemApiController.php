@@ -174,8 +174,9 @@ class ApprovalItemApiController extends Controller
                 $item->update(['fs_document' => $fsPath]);
             }
 
-            // Update Technical Support info
-            $needsTs = $request->has('needs_ts') && ($request->needs_ts == '1' || $request->needs_ts == 'true' || $request->boolean('needs_ts'));
+            // Update Technical Support info (based on the current workflow step's needs_ts)
+            $stepNeedsTs = app(\App\Models\ApprovalRequestItem::class)->currentStepNeedsTs();
+            $needsTs = $stepNeedsTs && ($request->has('needs_ts')) && ($request->needs_ts == '1' || $request->needs_ts == 'true' || $request->boolean('needs_ts'));
             $item->update([
                 'needs_ts'       => $needsTs,
                 'ts_category_id' => $needsTs ? $request->ts_category_id : null,

@@ -92,6 +92,31 @@ class ApprovalRequestItem extends Model
                     ->where('status', 'pending')
                     ->orderBy('step_number');
     }
+
+    /**
+     * Apakah step aktif item ini membutuhkan Technical Support (needs_ts).
+     */
+    public function currentStepNeedsTs(): bool
+    {
+        $step = $this->currentStep;
+        if (!$step) {
+            return false;
+        }
+
+        $workflow = $this->approvalRequest?->workflow;
+        if (!$workflow || !is_array($workflow->workflow_steps)) {
+            return false;
+        }
+
+        foreach ($workflow->workflow_steps as $i => $ws) {
+            $stepNumber = isset($ws['step_number']) ? (int) $ws['step_number'] : ($i + 1);
+            if ($stepNumber === (int) $step->step_number) {
+                return (bool) ($ws['needs_ts'] ?? false);
+            }
+        }
+
+        return false;
+    }
     
     // Alternative accessor for steps (works better with eager loading)
     public function getStepsAttribute()

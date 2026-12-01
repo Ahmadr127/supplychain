@@ -386,6 +386,10 @@ class ApprovalWorkflowController extends Controller
                 $processedStep['step_phase'] = 'approval';
             }
 
+            // Technical Support per step
+            $processedStep['needs_ts'] = !empty($step['needs_ts']) && $step['needs_ts'] != '0';
+            $processedStep['step_number'] = $stepIndex + 1;
+
             $processedSteps[] = $processedStep;
             $stepIndex++;
         }

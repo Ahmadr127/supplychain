@@ -481,6 +481,7 @@ $isReleaseStep = $currentPendingStep && ($currentPendingStep->step_phase ?? 'app
                 @endif
 
                 <!-- Technical Support Selector -->
+                @if($item->currentStepNeedsTs())
                 <template x-if="action === 'approve'">
                     <div x-data="{ needsTs: {{ $item->needs_ts ? 'true' : 'false' }} }" class="space-y-2">
                         <div class="flex items-center gap-2">
@@ -499,6 +500,7 @@ $isReleaseStep = $currentPendingStep && ($currentPendingStep->step_phase ?? 'app
                         </div>
                     </div>
                 </template>
+                @endif
 
                 <!-- Comments: only shown for approve -->
                 <template x-if="action === 'approve'">
