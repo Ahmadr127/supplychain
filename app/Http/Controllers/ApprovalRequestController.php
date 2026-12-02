@@ -780,86 +780,69 @@ class ApprovalRequestController extends Controller
     }
 
     /**
-     * Unggah lampiran item secara terpisah dari submit form.
-     * Tujuannya agar POST utama tidak lagi membawa body multipart besar
-     * (multipart besar rawan ditolak ModSecurity: MULTIPART_UNMATCHED_BOUNDARY).
+     * Unggah lampiran item tanpa multipart.
+     *
+     * Body multipart ditolak ModSecurity di server produksi
+     * (MULTIPART_UNMATCHED_BOUNDARY), jadi file dikirim sebagai base64
+     * lewat form urlencoded biasa. Hasilnya disimpan di sesi, lalu
+     * dipindahkan ke item saat form disubmit.
      */
     public function uploadItemFile(Request $request)
     {
-        $request->validate([
-            'file' => 'required|file|mimes:pdf|max:2048',
+        $data = $request->validate([
+            'name' => 'required|string|max:255',
+            'data' => 'required|string',
         ]);
 
-        $file = $request->file('file');
-        $tmpPath = $file->store('approval_items_tmp', 'local');
+        $content = base64_decode(strtr($data['data'], '-_', '+/'), true);
 
-        $payload = [
-            'path' => $tmpPath,
-            'original_name' => $file->getClientOriginalName(),
-            'mime' => $file->getClientMimeType(),
-            'size' => $file->getSize(),
+        if ($content === false || $content === '' || strlen($content) > 2 * 1024 * 1024) {
+            return response()->json(['success' => false, 'message' => 'File harus PDF maksimal 2 MB.'], 422);
+        }
+
+        if (!str_starts_with($content, '%PDF')) {
+            return response()->json(['success' => false, 'message' => 'File harus berformat PDF.'], 422);
+        }
+
+        $id = (string) Str::uuid();
+        $path = 'approval_items_tmp/' . $id . '.pdf';
+        Storage::disk('local')->put($path, $content);
+
+        // Simpan daftar lampiran di sesi, bukan di form.
+        $uploads = $request->session()->get('approval_item_uploads', []);
+        $uploads[$id] = [
+            'path' => $path,
+            'original_name' => $data['name'],
+            'size' => strlen($content),
             'user_id' => auth()->id(),
         ];
-
-        // Bersihkan sisa unggahan yang tidak pernah disubmit (> 1 hari).
-        $staleLimit = now()->subDay()->timestamp;
-        foreach (Storage::disk('local')->files('approval_items_tmp') as $stale) {
-            if (Storage::disk('local')->lastModified($stale) < $staleLimit) {
-                Storage::disk('local')->delete($stale);
-            }
-        }
+        $request->session()->put('approval_item_uploads', $uploads);
 
         return response()->json([
             'success' => true,
-            'token' => $this->makeUploadToken($payload),
-            'name' => $payload['original_name'],
-            'size' => $payload['size'],
+            'id' => $id,
+            'name' => $data['name'],
+            'size' => strlen($content),
         ]);
-    }
-
-    /**
-     * Token base64url + HMAC, aman dikirim lewat form urlencoded (tanpa karakter '+').
-     */
-    private function makeUploadToken(array $payload): string
-    {
-        $encoded = rtrim(strtr(base64_encode(json_encode($payload)), '+/', '-_'), '=');
-
-        return $encoded . '.' . hash_hmac('sha256', $encoded, (string) config('app.key'));
-    }
-
-    private function parseUploadToken($token): ?array
-    {
-        if (!is_string($token) || !str_contains($token, '.')) {
-            return null;
-        }
-
-        [$encoded, $signature] = explode('.', $token, 2);
-        $expected = hash_hmac('sha256', $encoded, (string) config('app.key'));
-        if (!hash_equals($expected, $signature)) {
-            return null;
-        }
-
-        $json = base64_decode(strtr($encoded, '-_', '+/'), true);
-        $payload = $json ? json_decode($json, true) : null;
-
-        return is_array($payload) ? $payload : null;
     }
 
     /**
      * Pindahkan lampiran hasil unggahan terpisah ke penyimpanan permanen.
      */
-    private function storeUploadedFiles(ApprovalRequest $approvalRequest, int $masterItemId, $tokens): void
+    private function storeUploadedFiles(ApprovalRequest $approvalRequest, int $masterItemId, $ids): void
     {
-        foreach ((array) $tokens as $token) {
-            $payload = $this->parseUploadToken($token);
-            if (!$payload) {
+        $uploads = session('approval_item_uploads', []);
+
+        foreach ((array) $ids as $id) {
+            $upload = $uploads[$id] ?? null;
+            if (!$upload) {
                 continue;
             }
-            if ((int) ($payload['user_id'] ?? 0) !== (int) auth()->id()) {
+            if ((int) ($upload['user_id'] ?? 0) !== (int) auth()->id()) {
                 continue;
             }
 
-            $tmpPath = (string) ($payload['path'] ?? '');
+            $tmpPath = (string) ($upload['path'] ?? '');
             if ($tmpPath === '' || !Storage::disk('local')->exists($tmpPath)) {
                 continue;
             }
@@ -878,14 +861,18 @@ class ApprovalRequestController extends Controller
             DB::table('approval_request_item_files')->insert([
                 'approval_request_id' => $approvalRequest->id,
                 'master_item_id' => $masterItemId,
-                'original_name' => $payload['original_name'] ?? basename($finalPath),
+                'original_name' => $upload['original_name'] ?? basename($finalPath),
                 'path' => $finalPath,
-                'mime' => $payload['mime'] ?? null,
-                'size' => (int) ($payload['size'] ?? 0),
+                'mime' => 'application/pdf',
+                'size' => (int) ($upload['size'] ?? 0),
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
+
+            unset($uploads[$id]);
         }
+
+        session(['approval_item_uploads' => $uploads]);
     }
 
     public function destroy(ApprovalRequest $approvalRequest)

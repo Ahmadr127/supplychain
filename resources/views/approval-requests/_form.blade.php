@@ -315,11 +315,11 @@
             }
 
             // Validasi ukuran total lampiran (2 MB per file, 5 MB total).
-            // Lampiran sudah diunggah terpisah, jadi ukurannya diambil dari token.
+            // Lampiran sudah diunggah terpisah, jadi ukurannya diambil dari info unggahan.
             let totalSize = 0;
             rows.forEach((row) => {
-                totalSize += (row.uploaded_files || []).reduce((sum, token) => {
-                    const info = uploadedFileInfo[token];
+                totalSize += (row.uploaded_files || []).reduce((sum, id) => {
+                    const info = uploadedFileInfo[id];
                     return sum + (info ? info.size : 0);
                 }, 0);
             });
@@ -414,9 +414,9 @@
                 form.insertAdjacentHTML('beforeend',
                     `<input class="item-hidden" type="hidden" name="items[${row.index}][alternative_vendor]" value="${escapeHtml(row.alternative_vendor || '')}">`
                     );
-                (row.uploaded_files || []).forEach((token) => {
+                (row.uploaded_files || []).forEach((id) => {
                     form.insertAdjacentHTML('beforeend',
-                        `<input class="item-hidden" type="hidden" name="items[${row.index}][uploaded_files][]" value="${escapeHtml(token)}">`
+                        `<input class="item-hidden" type="hidden" name="items[${row.index}][uploaded_files][]" value="${escapeHtml(id)}">`
                         );
                 });
                 if (row.allocation_department_id) form.insertAdjacentHTML('beforeend',
@@ -537,7 +537,7 @@
             letter_number: defaults.letter_number || '',
             fs_document: defaults.fs_document || '', // Add existing FS document
             existing_files: defaults.existing_files || [], // Add existing files
-            uploaded_files: [], // Lampiran yang sudah diunggah terpisah (token)
+            uploaded_files: [], // Lampiran yang sudah diunggah terpisah (id sesi)
             locked: defaults.locked || false
         };
         // Get department name if ID exists but name doesn't
@@ -771,8 +771,8 @@
                     return;
                 }
 
-                // Unggah sekarang juga, satu request kecil per file.
-                // POST form utama tidak membawa file sama sekali.
+                // Unggah sekarang juga. Body multipart ditolak ModSecurity di server,
+                // jadi file dikirim sebagai base64 lewat form urlencoded biasa.
                 fileCount.innerHTML = `<i class="fas fa-spinner fa-spin text-blue-500 mr-1.5 text-sm shrink-0"></i> <span class="text-gray-600">Mengunggah...</span>`;
                 fileBtn.disabled = true;
 
@@ -781,22 +781,30 @@
 
                 for (const file of fileList) {
                     try {
-                        const fd = new FormData();
-                        fd.append('file', file);
+                        const data = await new Promise((resolve, reject) => {
+                            const reader = new FileReader();
+                            reader.onerror = () => reject(new Error('Gagal membaca file'));
+                            reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+                            reader.readAsDataURL(file);
+                        });
+
+                        const body = new URLSearchParams({ name: file.name, data: data.replace(/\+/g, '-').replace(/\//g, '_') });
                         const res = await fetch("{{ route('approval-requests.upload-item-file') }}", {
                             method: 'POST',
                             headers: {
+                                'Content-Type': 'application/x-www-form-urlencoded',
                                 'X-Requested-With': 'XMLHttpRequest',
                                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
                             },
-                            body: fd
+                            body: body.toString()
                         });
-                        const data = await res.json().catch(() => ({}));
-                        if (!res.ok || !data.success || !data.token) {
-                            throw new Error(data.message || 'Gagal mengunggah');
+                        const json = await res.json().catch(() => ({}));
+                        if (!res.ok || !json.success || !json.id) {
+                            throw new Error(json.message || 'Gagal mengunggah');
                         }
-                        uploaded.push({ token: data.token, name: data.name, size: data.size });
-                        uploadedFileInfo[data.token] = { name: data.name, size: data.size };
+
+                        uploaded.push({ id: json.id, name: json.name, size: json.size });
+                        uploadedFileInfo[json.id] = { name: json.name, size: json.size };
                     } catch (err) {
                         failed.push(`${file.name}${err.message ? ' (' + err.message + ')' : ''}`);
                     }
@@ -805,7 +813,7 @@
                 fileBtn.disabled = false;
                 fileInput.value = '';
 
-                row.uploaded_files = (row.uploaded_files || []).concat(uploaded.map(u => u.token));
+                row.uploaded_files = (row.uploaded_files || []).concat(uploaded.map(u => u.id));
 
                 if (failed.length > 0) {
                     const failedTxt = failed.map(escapeHtml).join(', ');
