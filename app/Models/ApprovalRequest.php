@@ -91,12 +91,6 @@ class ApprovalRequest extends Model
         return $this->belongsTo(\App\Models\ItemType::class);
     }
 
-    // Relasi dengan item extras (form statis per item)
-    public function itemExtras()
-    {
-        return $this->hasMany(ApprovalRequestItemExtra::class, 'approval_request_id');
-    }
-
     // Relasi dengan per-item approval steps (Option B)
     public function itemSteps()
     {

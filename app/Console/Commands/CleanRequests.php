@@ -7,7 +7,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use App\Models\ApprovalRequest;
 use App\Models\ApprovalRequestItem;
-use App\Models\ApprovalRequestItemExtra;
 use App\Models\ApprovalItemStep;
 use App\Models\PurchasingItem;
 use App\Models\PurchasingItemVendor;
@@ -57,7 +56,6 @@ class CleanRequests extends Command
                 'purchasing_item_vendors',
                 'purchasing_items',
                 'approval_item_steps',
-                'approval_request_item_extras',
                 'approval_request_item_files',
                 'approval_request_items',
                 'capex_allocations',

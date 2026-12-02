@@ -17,7 +17,6 @@
                     'itemTypes' => $itemTypes,
                     'procurementTypes' => $procurementTypes,
                     'itemCategories' => $itemCategories,
-                    'itemExtras' => $itemExtras ?? collect(),
                     'itemFiles' => $itemFiles ?? collect(),
                 ])
             </form>

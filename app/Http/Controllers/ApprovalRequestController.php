@@ -10,7 +10,6 @@ use App\Models\User;
 use App\Models\Role;
 use App\Models\Department;
 use App\Models\ProcurementType;
-use App\Models\ApprovalRequestItemExtra;
 use App\Models\ApprovalRequestItem;
 use App\Models\TsCategory;
 use Illuminate\Http\Request;
@@ -138,47 +137,6 @@ class ApprovalRequestController extends Controller
             : null;
         
         return view('approval-requests.index', compact('items', 'workflows', 'departmentsMap', 'selectedMasterItemLabel'));
-    }
-
-    /**
-     * Normalize form_extra payload: convert checkbox strings to integers and numeric strings to ints.
-     */
-    private function normalizeFormExtra(array $data): array
-    {
-        // Boolean-like fields from checkboxes (may arrive as 'true'/'false' strings)
-        $boolKeys = [
-            'c_kriteria_dn',
-            'c_kriteria_impor',
-            'c_kriteria_kerajinan',
-            'c_kriteria_jasa',
-        ];
-
-        foreach ($boolKeys as $k) {
-            if (array_key_exists($k, $data)) {
-                $val = $data[$k];
-                // Accept true/false, 'true'/'false', '1'/'0', 1/0
-                $data[$k] = filter_var($val, FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
-            }
-        }
-
-        // Integer-like fields
-        $intKeys = [
-            'a_jumlah', 'b_jml_pegawai', 'b_jml_dokter', 'c_jumlah'
-        ];
-        foreach ($intKeys as $k) {
-            if (array_key_exists($k, $data) && $data[$k] !== null && $data[$k] !== '') {
-                $data[$k] = (int) $data[$k];
-            }
-        }
-
-        // Trim strings to avoid accidental spaces
-        foreach ($data as $k => $v) {
-            if (is_string($v)) {
-                $data[$k] = trim($v);
-            }
-        }
-
-        return $data;
     }
 
     public function create()
@@ -419,19 +377,6 @@ class ApprovalRequestController extends Controller
                 // Initialize per-item approval steps from workflow (NEW)
                 $this->initializeItemSteps($approvalRequest, $item);
 
-                // Handle form extra data if provided
-                if (isset($itemData['form_extra']) && is_array($itemData['form_extra'])) {
-                    $extraData = $this->normalizeFormExtra($itemData['form_extra']);
-                    $itemExtra = new ApprovalRequestItemExtra();
-                    $itemExtra->approval_request_id = $approvalRequest->id;
-                    $itemExtra->master_item_id = $masterItemId;
-                    $itemExtra->fill($extraData);
-                    
-                    // Auto-fill from main form data
-                    $itemExtra->autoFillFromMainForm();
-                    $itemExtra->save();
-                }
-
                 // Store per-item files if any
                 if (isset($itemData['files']) && is_array($itemData['files'])) {
                     foreach ($itemData['files'] as $uploaded) {
@@ -632,10 +577,7 @@ class ApprovalRequestController extends Controller
         $departments = \App\Models\Department::orderBy('name')->get();
         
         
-        $approvalRequest->load(['items.masterItem', 'itemType', 'submissionType', 'itemExtras']);
-        
-        // Group item extras by master_item_id for easy access in view
-        $itemExtras = $approvalRequest->itemExtras->keyBy('master_item_id');
+        $approvalRequest->load(['items.masterItem', 'itemType', 'submissionType']);
         
         // Load item files grouped by master_item_id to show existing files
         $itemFiles = \DB::table('approval_request_item_files')
@@ -645,7 +587,7 @@ class ApprovalRequestController extends Controller
             
         $tsCategories = TsCategory::where('is_active', true)->get();
         
-        return view('approval-requests.edit', compact('approvalRequest', 'defaultWorkflow', 'masterItems', 'itemTypes', 'procurementTypes', 'itemCategories', 'commodities', 'units', 'submissionTypes', 'departments', 'itemExtras', 'itemFiles', 'tsCategories'));
+        return view('approval-requests.edit', compact('approvalRequest', 'defaultWorkflow', 'masterItems', 'itemTypes', 'procurementTypes', 'itemCategories', 'commodities', 'units', 'submissionTypes', 'departments', 'itemFiles', 'tsCategories'));
     }
 
     public function update(Request $request, ApprovalRequest $approvalRequest)
@@ -831,24 +773,6 @@ class ApprovalRequestController extends Controller
                         ]);
                     }
                 }
-
-                // Handle form extra
-                if (isset($itemData['form_extra']) && is_array($itemData['form_extra'])) {
-                    $extraData = $this->normalizeFormExtra($itemData['form_extra']);
-                    $itemExtra = ApprovalRequestItemExtra::where('approval_request_id', $approvalRequest->id)
-                        ->where('master_item_id', $masterItemId)
-                        ->first();
-                    
-                    if (!$itemExtra) {
-                        $itemExtra = new ApprovalRequestItemExtra();
-                        $itemExtra->approval_request_id = $approvalRequest->id;
-                        $itemExtra->master_item_id = $masterItemId;
-                    }
-                    
-                    $itemExtra->fill($extraData);
-                    $itemExtra->autoFillFromMainForm();
-                    $itemExtra->save();
-                }
             }
 
             // Handle deletions (items in DB but not in form)
@@ -857,10 +781,6 @@ class ApprovalRequestController extends Controller
                     if (in_array($item->status, ['pending', 'on progress'])) {
                         $item->steps()->delete();
                         $item->delete();
-                        // Also delete extras
-                        ApprovalRequestItemExtra::where('approval_request_id', $approvalRequest->id)
-                            ->where('master_item_id', $mid)
-                            ->delete();
                     } else {
                         // Cannot delete processed items
                         return back()->with('error', "Item {$item->masterItem->name} sudah diproses dan tidak dapat dihapus.");

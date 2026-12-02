@@ -1,6 +1,5 @@
 @php
     $isEdit = ($mode ?? 'create') === 'edit';
-    $itemExtras = $itemExtras ?? collect();
     $itemFiles  = $itemFiles  ?? collect();
 @endphp
 
@@ -203,9 +202,8 @@
 
         @if ($isEdit)
             const existing = {!! json_encode(
-                $approvalRequest->items->map(function ($item) use ($itemExtras, $itemFiles) {
+                $approvalRequest->items->map(function ($item) use ($itemFiles) {
                     $masterItem = $item->masterItem;
-                    $itemExtra = isset($itemExtras) ? $itemExtras->get($masterItem->id) : null;
                     $filesForItem = isset($itemFiles) ? ($itemFiles->get($masterItem->id) ?? collect()) : collect();
                     return [
                         'master_item_id' => $masterItem->id,
@@ -230,7 +228,6 @@
                                 'path' => $file->path,
                             ];
                         })->values()->toArray(),
-                        'itemExtra' => $itemExtra ? $itemExtra->toArray() : null,
                     ];
                 }),
                 JSON_HEX_APOS | JSON_HEX_QUOT,

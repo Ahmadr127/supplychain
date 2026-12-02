@@ -508,12 +508,6 @@
                                 </div>
                             </div>
                             @endif
-                            
-                            <!-- Form Extra Data Component -->
-                            @php
-                                $itemExtra = isset($itemExtras) ? $itemExtras->get($masterItem->id) : null;
-                            @endphp
-                            <x-item-extra-data :itemExtra="$itemExtra" />
                         </div>
                     </div>
                 </div>
