@@ -197,19 +197,6 @@
         return Math.ceil(bytes / 1024) + ' KB';
     }
 
-    // Kumpulkan semua file yang akan diunggah dari seluruh baris item.
-    function collectUploadFiles(form) {
-        const files = [];
-        form.querySelectorAll('input.item-files').forEach((input) => {
-            Array.from(input.files || []).forEach((file) => files.push(file));
-        });
-        return files;
-    }
-
-    function totalUploadSize(files) {
-        return files.reduce((sum, file) => sum + (file.size || 0), 0);
-    }
-
     document.addEventListener('DOMContentLoaded', function() {
         initializeItemTypeSelection();
         
@@ -262,83 +249,6 @@
         const submitButton = document.getElementById('submitButton');
         const submitButtonText = document.getElementById('submitButtonText');
         let isSubmitting = false;
-
-        // Kirim form lewat XHR supaya progres upload terlihat dan error tertangani.
-        function submitViaAjax(formEl) {
-            const xhr = new XMLHttpRequest();
-            xhr.open('POST', formEl.action, true);
-            xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
-            xhr.setRequestHeader('Accept', 'application/json');
-
-            const token = formEl.querySelector('input[name="_token"]');
-            if (token) {
-                xhr.setRequestHeader('X-CSRF-TOKEN', token.value);
-            }
-
-            xhr.upload.addEventListener('progress', function(event) {
-                if (!event.lengthComputable) return;
-                const percent = Math.round((event.loaded / event.total) * 100);
-                if (submitButtonText) {
-                    submitButtonText.innerHTML =
-                        `<i class="fas fa-spinner fa-spin mr-1"></i> Mengunggah ${percent}%`;
-                }
-            });
-
-            xhr.addEventListener('load', function() {
-                if (xhr.status >= 200 && xhr.status < 400) {
-                    let redirect = null;
-                    try {
-                        const json = JSON.parse(xhr.responseText);
-                        redirect = json.redirect || null;
-                    } catch (err) {}
-
-                    window.location.href = redirect || xhr.responseURL || formEl.action;
-                    return;
-                }
-
-                resetSubmitState();
-
-                let message = 'Gagal menyimpan request.';
-                try {
-                    const json = JSON.parse(xhr.responseText);
-                    if (json.message) message = json.message;
-                    if (json.errors) {
-                        const first = Object.values(json.errors)[0];
-                        if (Array.isArray(first) && first.length) message = first[0];
-                    }
-                } catch (err) {
-                    if (xhr.status === 403) {
-                        message = 'Request ditolak server (403). Kemungkinan ukuran unggahan terlalu besar.';
-                    }
-                }
-
-                alert(message);
-            });
-
-            xhr.addEventListener('error', function() {
-                resetSubmitState();
-                alert('Koneksi terputus saat mengunggah. Periksa jaringan lalu coba lagi.');
-            });
-
-            xhr.addEventListener('abort', function() {
-                resetSubmitState();
-            });
-
-            xhr.send(new FormData(formEl));
-        }
-
-        function resetSubmitState() {
-            isSubmitting = false;
-            if (submitButton) {
-                submitButton.disabled = false;
-                submitButton.classList.remove('opacity-50', 'cursor-not-allowed');
-                submitButton.classList.add('hover:bg-blue-700');
-            }
-            if (submitButtonText) {
-                submitButtonText.innerHTML =
-                    '<i class="fas fa-save mr-1"></i> {{ $isEdit ? 'Update Request' : 'Buat Request' }}';
-            }
-        }
 
         form.addEventListener('submit', async function(e) {
             // Prevent double submission
@@ -405,10 +315,16 @@
             }
 
             // Validasi ukuran file sebelum submit (maks. 2 MB per file, 5 MB total).
-            const uploadFiles = collectUploadFiles(form);
-            const oversizedFiles = uploadFiles
-                .filter((file) => file.size > MAX_ITEM_FILE_SIZE)
-                .map((file) => `${file.name} (${formatFileSize(file.size)})`);
+            const oversizedFiles = [];
+            let totalSize = 0;
+            form.querySelectorAll('input.item-files').forEach((input) => {
+                Array.from(input.files || []).forEach((file) => {
+                    totalSize += file.size;
+                    if (file.size > MAX_ITEM_FILE_SIZE) {
+                        oversizedFiles.push(`${file.name} (${formatFileSize(file.size)})`);
+                    }
+                });
+            });
 
             if (oversizedFiles.length > 0) {
                 e.preventDefault();
@@ -416,15 +332,9 @@
                 return;
             }
 
-            const totalSize = totalUploadSize(uploadFiles);
             if (totalSize > MAX_TOTAL_UPLOAD_SIZE) {
                 e.preventDefault();
-                alert(
-                    `Total ukuran file terlalu besar.\n\n` +
-                    `Total: ${formatFileSize(totalSize)}\n` +
-                    `Maksimal: ${formatFileSize(MAX_TOTAL_UPLOAD_SIZE)}\n\n` +
-                    `Kurangi jumlah atau ukuran file, lalu coba lagi.`
-                );
+                alert(`Total ukuran file ${formatFileSize(totalSize)} melebihi batas ${formatFileSize(MAX_TOTAL_UPLOAD_SIZE)}. Kurangi jumlah atau ukuran file.`);
                 return;
             }
 
@@ -523,9 +433,7 @@
                     );
             });
 
-            // Kirim lewat AJAX + progress agar kegagalan upload tertangkap rapi
-            // (bukan 403 mentah dari ModSecurity).
-            submitViaAjax(form);
+            form.submit();
         });
     });
 
