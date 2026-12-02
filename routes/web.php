@@ -206,10 +206,8 @@ Route::middleware('auth')->group(function () {
     // Ownership checks for edit/update/destroy are enforced in ApprovalRequestController.
     Route::get('approval-requests/create', [ApprovalRequestController::class, 'create'])->name('approval-requests.create');
     Route::post('approval-requests', [ApprovalRequestController::class, 'store'])->name('approval-requests.store');
-    // Unggah lampiran terpisah: POST utama tidak lagi membawa multipart.
-    Route::post('approval-requests/upload-item-file', [ApprovalRequestController::class, 'uploadItemFile'])->name('approval-requests.upload-item-file');
 
-    // Edit/update/delete: keep permission gate (plus controller ownership checks).
+// Edit/update/delete: keep permission gate (plus controller ownership checks).
     Route::middleware('permission:manage_approvals|view_my_approvals')->group(function () {
         Route::get('approval-requests/{approvalRequest}/edit', [ApprovalRequestController::class, 'edit'])->name('approval-requests.edit');
         Route::put('approval-requests/{approvalRequest}', [ApprovalRequestController::class, 'update'])->name('approval-requests.update');
