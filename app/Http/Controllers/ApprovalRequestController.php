@@ -232,8 +232,57 @@ class ApprovalRequestController extends Controller
         return view('approval-requests.create', compact('defaultWorkflow', 'masterItems', 'itemTypes', 'procurementTypes', 'itemCategories', 'commodities', 'units', 'submissionTypes', 'previewRequestNumber', 'departments', 'tsCategories'));
     }
 
+    /**
+     * Batas total ukuran seluruh file dalam satu submit.
+     * Request multipart yang terlalu besar rawan terpotong dan ditolak
+     * ModSecurity (MULTIPART_UNMATCHED_BOUNDARY) sebelum sampai ke Laravel.
+     */
+    protected const MAX_TOTAL_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
+
+    /**
+     * Hentikan request jika total file melebihi batas.
+     */
+    protected function ensureTotalUploadWithinLimit(Request $request): void
+    {
+        $files = $request->allFiles();
+        $total = 0;
+
+        array_walk_recursive($files, function ($file) use (&$total) {
+            if ($file instanceof \Illuminate\Http\UploadedFile) {
+                $total += (int) $file->getSize();
+            }
+        });
+
+        if ($total <= self::MAX_TOTAL_UPLOAD_BYTES) {
+            return;
+        }
+
+        $message = sprintf(
+            'Total ukuran file %s melebihi batas %s. Kurangi jumlah atau ukuran file.',
+            $this->formatBytes($total),
+            $this->formatBytes(self::MAX_TOTAL_UPLOAD_BYTES)
+        );
+
+        if ($request->expectsJson()) {
+            abort(response()->json(['message' => $message], 422));
+        }
+
+        abort(redirect()->back()->withErrors(['items' => $message])->withInput());
+    }
+
+    protected function formatBytes(int $bytes): string
+    {
+        if ($bytes >= 1024 * 1024) {
+            return round($bytes / (1024 * 1024), 1) . ' MB';
+        }
+
+        return ceil($bytes / 1024) . ' KB';
+    }
+
     public function store(Request $request)
     {
+        $this->ensureTotalUploadWithinLimit($request);
+
         $validator = Validator::make($request->all(), [
             'workflow_id' => 'required|exists:approval_workflows,id',
             'item_type_id' => 'required|exists:item_types,id',
@@ -291,6 +340,13 @@ class ApprovalRequestController extends Controller
         // FS document will be uploaded by Keuangan during approval if total >= 100jt
 
         if ($validator->fails()) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => $validator->errors()->first(),
+                    'errors' => $validator->errors(),
+                ], 422);
+            }
+
             return redirect()->back()->withErrors($validator)->withInput();
         }
 
@@ -461,10 +517,16 @@ class ApprovalRequestController extends Controller
             \Illuminate\Support\Facades\Log::error('Failed to send notification on request creation: ' . $e->getMessage());
         }
 
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Approval request berhasil dibuat!',
+                'redirect' => route('approval-requests.my-requests'),
+            ]);
+        }
+
         return redirect()->route('approval-requests.my-requests')
                         ->with('success', 'Approval request berhasil dibuat!');
     }
-
 
 
     /**
@@ -652,6 +714,8 @@ class ApprovalRequestController extends Controller
 
     public function update(Request $request, ApprovalRequest $approvalRequest)
     {
+        $this->ensureTotalUploadWithinLimit($request);
+
         // Log attempt
         Log::info('ApprovalRequest.update.attempt', [
             'request_id' => $approvalRequest->id,
@@ -881,8 +945,22 @@ class ApprovalRequestController extends Controller
 
         $firstItem = $approvalRequest->items()->first();
         if ($firstItem) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => 'Approval request berhasil diperbarui!',
+                    'redirect' => route('approval-items.show', $firstItem->id),
+                ]);
+            }
+
             return redirect()->route('approval-items.show', $firstItem->id)
                             ->with('success', 'Approval request berhasil diperbarui!');
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Approval request berhasil diperbarui!',
+                'redirect' => route('approval-requests.my-requests'),
+            ]);
         }
 
         return redirect()->route('approval-requests.my-requests')
