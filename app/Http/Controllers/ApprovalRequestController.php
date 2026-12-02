@@ -780,21 +780,20 @@ class ApprovalRequestController extends Controller
     }
 
     /**
-     * Unggah lampiran item tanpa multipart.
+     * Unggah lampiran item sebagai multipart/form-data.
      *
-     * Body multipart ditolak ModSecurity di server produksi
-     * (MULTIPART_UNMATCHED_BOUNDARY), jadi file dikirim sebagai base64
-     * lewat form urlencoded biasa. Hasilnya disimpan di sesi, lalu
-     * dipindahkan ke item saat form disubmit.
+     * File dikirim langsung melalui multipart (bukan base64),
+     * yang sebelumnya diblokir ModSecurity tapi sekarang sudah diperbolehkan.
      */
     public function uploadItemFile(Request $request)
     {
         $data = $request->validate([
             'name' => 'required|string|max:255',
-            'data' => 'required|string',
+            'file' => 'required|file|mimes:pdf|max:2048',
         ]);
 
-        $content = base64_decode(strtr($data['data'], '-_', '+/'), true);
+        $file = $data['file'];
+        $content = file_get_contents($file->getRealPath());
 
         if ($content === false || $content === '' || strlen($content) > 2 * 1024 * 1024) {
             return response()->json(['success' => false, 'message' => 'File harus PDF maksimal 2 MB.'], 422);
@@ -812,7 +811,7 @@ class ApprovalRequestController extends Controller
         $uploads = $request->session()->get('approval_item_uploads', []);
         $uploads[$id] = [
             'path' => $path,
-            'original_name' => $data['name'],
+            'original_name' => $file->getClientOriginalName(),
             'size' => strlen($content),
             'user_id' => auth()->id(),
         ];

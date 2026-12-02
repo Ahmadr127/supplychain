@@ -771,8 +771,7 @@
                     return;
                 }
 
-                // Unggah sekarang juga. Body multipart ditolak ModSecurity di server,
-                // jadi file dikirim sebagai base64 lewat form urlencoded biasa.
+                // Unggah lampiran via multipart/form-data
                 fileCount.innerHTML = `<i class="fas fa-spinner fa-spin text-blue-500 mr-1.5 text-sm shrink-0"></i> <span class="text-gray-600">Mengunggah...</span>`;
                 fileBtn.disabled = true;
 
@@ -781,22 +780,17 @@
 
                 for (const file of fileList) {
                     try {
-                        const data = await new Promise((resolve, reject) => {
-                            const reader = new FileReader();
-                            reader.onerror = () => reject(new Error('Gagal membaca file'));
-                            reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
-                            reader.readAsDataURL(file);
-                        });
+                        const formData = new FormData();
+                        formData.append('name', file.name);
+                        formData.append('file', file);
 
-                        const body = new URLSearchParams({ name: file.name, data: data.replace(/\+/g, '-').replace(/\//g, '_') });
                         const res = await fetch("{{ route('approval-requests.upload-item-file') }}", {
                             method: 'POST',
                             headers: {
-                                'Content-Type': 'application/x-www-form-urlencoded',
                                 'X-Requested-With': 'XMLHttpRequest',
                                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
                             },
-                            body: body.toString()
+                            body: formData
                         });
                         const json = await res.json().catch(() => ({}));
                         if (!res.ok || !json.success || !json.id) {
