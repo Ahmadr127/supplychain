@@ -184,6 +184,15 @@
     const allCategories = {!! json_encode(($itemCategories ?? collect())->map(function($c){return ['id'=>$c->id,'name'=>$c->name];})->values(), JSON_HEX_APOS|JSON_HEX_QUOT) !!} || [];
     const allDepartments = {!! json_encode(($departments ?? collect())->map(function($d){return ['id'=>$d->id,'name'=>$d->name];})->values(), JSON_HEX_APOS|JSON_HEX_QUOT) !!} || [];
 
+    // Maksimal 2 MB per file — samakan dengan validasi backend (max:2048).
+    const MAX_ITEM_FILE_SIZE = 2 * 1024 * 1024;
+
+    function formatFileSize(bytes) {
+        if (bytes >= 1024 * 1024) {
+            return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+        }
+        return Math.ceil(bytes / 1024) + ' KB';
+    }
 
     document.addEventListener('DOMContentLoaded', function() {
         initializeItemTypeSelection();
@@ -299,6 +308,21 @@
             if (!valid) {
                 e.preventDefault();
                 alert(message);
+                return;
+            }
+
+            // Validasi ukuran file sebelum submit (maks. 2 MB per file).
+            const oversizedFiles = [];
+            form.querySelectorAll('input.item-files').forEach((input) => {
+                Array.from(input.files || []).forEach((file) => {
+                    if (file.size > MAX_ITEM_FILE_SIZE) {
+                        oversizedFiles.push(`${file.name} (${formatFileSize(file.size)})`);
+                    }
+                });
+            });
+            if (oversizedFiles.length > 0) {
+                e.preventDefault();
+                alert(`Ukuran file terlalu besar. Maksimal 2 MB per file:\n\n- ${oversizedFiles.join('\n- ')}`);
                 return;
             }
 
@@ -625,12 +649,13 @@
                     <div class="flex flex-col gap-1.5 items-start w-full">
                         <div class="flex items-center gap-2">
                             <input type="file" name="items[${row.index}][files][]" class="item-files hidden" multiple accept=".pdf">
-                            <button type="button" class="item-files-btn shrink-0 whitespace-nowrap h-7 px-3 inline-flex items-center justify-center text-blue-700 bg-blue-50 hover:bg-blue-100 hover:text-blue-800 border border-blue-200 rounded-md text-xs font-medium transition-colors duration-150 shadow-sm" title="Unggah dokumen PDF">
+                            <button type="button" class="item-files-btn shrink-0 whitespace-nowrap h-7 px-3 inline-flex items-center justify-center text-blue-700 bg-blue-50 hover:bg-blue-100 hover:text-blue-800 border border-blue-200 rounded-md text-xs font-medium transition-colors duration-150 shadow-sm" title="Unggah dokumen PDF (maks. 2 MB per file)">
                                 <i class="fas fa-cloud-upload-alt mr-1.5 text-[13px]"></i> <span>Upload PDF</span>
                             </button>
                             ${row.fs_document ? `<input type="hidden" name="items[${row.index}][existing_fs_document]" value="${escapeHtml(row.fs_document)}">` : ''}
                         </div>
                         <div class="item-files-count text-xs text-gray-600 w-full flex items-center min-w-0"></div>
+                        <div class="text-[10px] text-gray-500">PDF, maks. 2 MB per file</div>
                     </div>
                     ${row.existing_files && row.existing_files.length > 0 ? `
                         <div class="existing-files text-xs text-gray-600">
@@ -715,16 +740,28 @@
             fileInput.addEventListener('change', function() {
                 const files = fileInput.files;
                 const n = files?.length || 0;
-                if (fileCount) {
-                    if (n > 0) {
-                        const fileNames = Array.from(files).map(f => escapeHtml(f.name)).join(', ');
-                        const displayTxt = n === 1 ? fileNames : `${n} file: ${fileNames}`;
-                        fileCount.innerHTML = `<i class="fas fa-check-circle text-green-500 mr-1.5 text-sm shrink-0"></i> <span class="truncate font-medium text-gray-700" title="${fileNames}">${displayTxt}</span>`;
-                        fileCount.setAttribute('title', fileNames);
-                    } else {
-                        fileCount.innerHTML = '';
-                        fileCount.removeAttribute('title');
-                    }
+                if (!fileCount) return;
+
+                if (n === 0) {
+                    fileCount.innerHTML = '';
+                    fileCount.removeAttribute('title');
+                    return;
+                }
+
+                const fileList = Array.from(files);
+                const fileNames = fileList.map(f => escapeHtml(f.name)).join(', ');
+                const oversized = fileList.filter(f => f.size > MAX_ITEM_FILE_SIZE);
+
+                if (oversized.length > 0) {
+                    const oversizedNames = oversized
+                        .map(f => `${escapeHtml(f.name)} (${formatFileSize(f.size)})`)
+                        .join(', ');
+                    fileCount.innerHTML = `<i class="fas fa-exclamation-triangle text-red-500 mr-1.5 text-sm shrink-0"></i> <span class="truncate font-medium text-red-600" title="${oversizedNames}">Melebihi 2 MB: ${oversizedNames}</span>`;
+                    fileCount.setAttribute('title', oversizedNames);
+                } else {
+                    const displayTxt = n === 1 ? fileNames : `${n} file: ${fileNames}`;
+                    fileCount.innerHTML = `<i class="fas fa-check-circle text-green-500 mr-1.5 text-sm shrink-0"></i> <span class="truncate font-medium text-gray-700" title="${fileNames}">${displayTxt}</span>`;
+                    fileCount.setAttribute('title', fileNames);
                 }
             });
         }
