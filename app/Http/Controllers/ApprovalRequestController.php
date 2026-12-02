@@ -214,8 +214,7 @@ class ApprovalRequestController extends Controller
             'items.*.allocation_department_id' => 'nullable|exists:departments,id',
             'items.*.letter_number' => 'nullable|string|max:255',
             'items.*.notes' => 'nullable|string|max:500',
-            'items.*.uploaded_files' => 'nullable|array',
-            'items.*.uploaded_files.*' => 'nullable|string',
+            'items.*.uploaded_file' => 'nullable|file|mimes:pdf|max:2048', // Lampiran per-item (dikirim via multipart/form-data)
             'items.*.fs_document' => 'nullable|file|mimes:pdf|max:5120', // Per-item FS document
         ]);
 
@@ -354,7 +353,44 @@ class ApprovalRequestController extends Controller
                     $fsDocumentPath = $itemData['fs_document']->store('fs_documents', 'public');
                 }
 
+                // Handle per-item main document (uploaded_file) via multipart/form-data
+                $uploadedFilePath = null;
+                $uploadedFileName = null;
+                if (isset($itemData['uploaded_file']) && $itemData['uploaded_file'] instanceof \Illuminate\Http\UploadedFile) {
+                    $uploadedFilePath = $itemData['uploaded_file']->store('approval_items_tmp', 'local');
+                    $uploadedFileName = basename($uploadedFilePath);
+                    // Validate it's a PDF
+                    $content = file_get_contents($uploadedFilePath);
+                    if ($content === false || !str_starts_with($content, '%PDF')) {
+                        Storage::disk('local')->delete($uploadedFilePath);
+                        $uploadedFilePath = null;
+                        $uploadedFileName = null;
+                    }
+                }
+
                 // Create item in approval_request_items table (NEW)
+                $item = $approvalRequest->items()->create([
+                    'master_item_id' => $masterItemId,
+                    'workflow_id' => $request->workflow_id,
+                    'quantity' => $quantity,
+                    'unit_price' => $unitPrice,
+                    'total_price' => $totalPrice,
+                    'notes' => $itemData['notes'] ?? null,
+                    'specification' => $itemData['specification'] ?? null,
+                    'brand' => $itemData['brand'] ?? null,
+                    'supplier_id' => $supplierId,
+                    'alternative_vendor' => $itemData['alternative_vendor'] ?? null,
+                    'allocation_department_id' => $itemData['allocation_department_id'] ?? null,
+                    'letter_number' => $itemData['letter_number'] ?? null,
+                    'fs_document' => $fsDocumentPath,
+                    // Store the uploaded file path and name for later processing
+                    'uploaded_file_path' => $uploadedFilePath,
+                    'uploaded_file_name' => $uploadedFileName,
+                    'status' => 'on progress',
+                    'needs_ts' => false,
+                    'ts_category_id' => null,
+                    'ts_status' => 'pending',
+                ]);
                 $item = $approvalRequest->items()->create([
                     'master_item_id' => $masterItemId,
                     'workflow_id' => $request->workflow_id,
@@ -377,9 +413,6 @@ class ApprovalRequestController extends Controller
 
                 // Initialize per-item approval steps from workflow (NEW)
                 $this->initializeItemSteps($approvalRequest, $item);
-
-                // Store per-item files if any (diunggah terpisah via AJAX)
-                $this->storeUploadedFiles($approvalRequest, $masterItemId, $itemData['uploaded_files'] ?? []);
             }
         }
 
@@ -618,8 +651,7 @@ class ApprovalRequestController extends Controller
             'items.*.allocation_department_id' => 'nullable|exists:departments,id',
             'items.*.letter_number' => 'nullable|string|max:255',
             'items.*.notes' => 'nullable|string|max:500',
-            'items.*.uploaded_files' => 'nullable|array',
-            'items.*.uploaded_files.*' => 'nullable|string',
+            'items.*.uploaded_file' => 'nullable|file|mimes:pdf|max:2048', // Lampiran per-item (dikirim via multipart/form-data)
             'items.*.fs_document' => 'nullable|file|mimes:pdf|max:5120', // Per-item FS document
         ]);
 
@@ -696,6 +728,21 @@ class ApprovalRequestController extends Controller
                     $fsDocumentPath = $existingItem->fs_document;
                 }
 
+                // Handle per-item main document (uploaded_file) via multipart/form-data
+                $uploadedFilePath = null;
+                $uploadedFileName = null;
+                if (isset($itemData['uploaded_file']) && $itemData['uploaded_file'] instanceof \Illuminate\Http\UploadedFile) {
+                    $uploadedFilePath = $itemData['uploaded_file']->store('approval_items_tmp', 'local');
+                    $uploadedFileName = basename($uploadedFilePath);
+                    // Validate it's a PDF
+                    $content = file_get_contents($uploadedFilePath);
+                    if ($content === false || !str_starts_with($content, '%PDF')) {
+                        Storage::disk('local')->delete($uploadedFilePath);
+                        $uploadedFilePath = null;
+                        $uploadedFileName = null;
+                    }
+                }
+
                 if ($existingItem) {
                     // Update existing item ONLY if pending or on progress
                     if (in_array($existingItem->status, ['pending', 'on progress'])) {
@@ -711,6 +758,8 @@ class ApprovalRequestController extends Controller
                             'allocation_department_id' => $itemData['allocation_department_id'] ?? null,
                             'letter_number' => $itemData['letter_number'] ?? null,
                             'fs_document' => $fsDocumentPath,
+                            'uploaded_file_path' => $uploadedFilePath,
+                            'uploaded_file_name' => $uploadedFileName,
                         ]);
 
                         // Steps reset removed to preserve approval history
@@ -734,6 +783,8 @@ class ApprovalRequestController extends Controller
                         'allocation_department_id' => $itemData['allocation_department_id'] ?? null,
                         'letter_number' => $itemData['letter_number'] ?? null,
                         'fs_document' => $fsDocumentPath,
+                        'uploaded_file_path' => $uploadedFilePath,
+                        'uploaded_file_name' => $uploadedFileName,
                         'status' => 'on progress',
                         'needs_ts' => false,
                         'ts_category_id' => null,
@@ -743,8 +794,9 @@ class ApprovalRequestController extends Controller
                     $this->initializeItemSteps($approvalRequest, $item);
                 }
 
-                // Handle files (always allow adding files, diunggah terpisah via AJAX)
-                $this->storeUploadedFiles($approvalRequest, $masterItemId, $itemData['uploaded_files'] ?? []);
+                // File sudah ditangani di method store/update (direct upload via multipart/form-data)
+            // storeUploadedFiles adalah no-op karena file disimpan langsung di method store/update
+            ;
             }
 
             // Handle deletions (items in DB but not in form)
@@ -827,51 +879,15 @@ class ApprovalRequestController extends Controller
 
     /**
      * Pindahkan lampiran hasil unggahan terpisah ke penyimpanan permanen.
+     *
+     * Catatan: Dengan mekanisme upload multipart/form-data standar,
+     * file sudah disimpan langsung di method store/update. Method ini
+     * dapat dinonaktifkan jika tidak digunakan.
      */
     private function storeUploadedFiles(ApprovalRequest $approvalRequest, int $masterItemId, $ids): void
     {
-        $uploads = session('approval_item_uploads', []);
-
-        foreach ((array) $ids as $id) {
-            $upload = $uploads[$id] ?? null;
-            if (!$upload) {
-                continue;
-            }
-            if ((int) ($upload['user_id'] ?? 0) !== (int) auth()->id()) {
-                continue;
-            }
-
-            $tmpPath = (string) ($upload['path'] ?? '');
-            if ($tmpPath === '' || !Storage::disk('local')->exists($tmpPath)) {
-                continue;
-            }
-
-            $finalPath = 'approval_items/' . basename($tmpPath);
-            $stream = Storage::disk('local')->readStream($tmpPath);
-            if ($stream === false) {
-                continue;
-            }
-            Storage::disk('public')->writeStream($finalPath, $stream);
-            if (is_resource($stream)) {
-                fclose($stream);
-            }
-            Storage::disk('local')->delete($tmpPath);
-
-            DB::table('approval_request_item_files')->insert([
-                'approval_request_id' => $approvalRequest->id,
-                'master_item_id' => $masterItemId,
-                'original_name' => $upload['original_name'] ?? basename($finalPath),
-                'path' => $finalPath,
-                'mime' => 'application/pdf',
-                'size' => (int) ($upload['size'] ?? 0),
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
-
-            unset($uploads[$id]);
-        }
-
-        session(['approval_item_uploads' => $uploads]);
+        
+        return;
     }
 
     public function destroy(ApprovalRequest $approvalRequest)

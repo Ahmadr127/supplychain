@@ -658,7 +658,7 @@
                 <div class="flex flex-col gap-1">
                     <div class="flex flex-col gap-1.5 items-start w-full">
                         <div class="flex items-center gap-2">
-                            <input type="file" class="item-files hidden" multiple accept=".pdf">
+                            <input type="file" class="item-files" name="items[${row.index}][uploaded_file]" multiple accept=".pdf" style="display: none;">
                             <button type="button" class="item-files-btn shrink-0 whitespace-nowrap h-7 px-3 inline-flex items-center justify-center text-blue-700 bg-blue-50 hover:bg-blue-100 hover:text-blue-800 border border-blue-200 rounded-md text-xs font-medium transition-colors duration-150 shadow-sm" title="Unggah dokumen PDF (maks. 2 MB per file)">
                                 <i class="fas fa-cloud-upload-alt mr-1.5 text-[13px]"></i> <span>Upload PDF</span>
                             </button>
@@ -835,6 +835,13 @@
         altVendorInput.addEventListener('change', function() {
             row.alternative_vendor = this.value;
         });
+
+        // Minimal: click handler for file input (toggle visibility)
+        if (fileBtn && fileInput) {
+            fileBtn.addEventListener('click', function() {
+                fileInput.click();
+            });
+        }
 
         // Category input handling
         if (categoryInput) {

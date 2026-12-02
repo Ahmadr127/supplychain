@@ -6,7 +6,7 @@
 <div class="w-full max-w-full px-0">
     <div class="bg-white w-full max-w-full shadow-none rounded-none">
         <div class="p-2 max-w-full">
-            <form id="approval-form" action="{{ route('approval-requests.store') }}" method="POST">
+            <form id="approval-form" action="{{ route('approval-requests.store') }}" method="POST" enctype="multipart/form-data">
                 @csrf
                 @include('approval-requests._form', [
                     'mode' => 'create',
