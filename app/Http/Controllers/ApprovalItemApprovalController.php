@@ -204,17 +204,20 @@ class ApprovalItemApprovalController extends Controller
                 Log::info('🟩 Step attachments processed');
             }
 
-            // Update Technical Support info
-            $needsTs = $request->has('needs_ts');
-            $item->update([
-                'needs_ts' => $needsTs,
-                'ts_category_id' => $needsTs ? $request->ts_category_id : null,
-                'ts_status' => $needsTs ? 'pending' : 'pending', // retain pending status
-            ]);
-            Log::info('🟦 TS Info updated', [
-                'needs_ts' => $needsTs,
-                'ts_category_id' => $needsTs ? $request->ts_category_id : null
-            ]);
+            // Update Technical Support info hanya untuk step yang memang needs_ts.
+            // Step lain tidak boleh menghapus kebutuhan TS yang sudah diset sebelumnya.
+            if ($currentStep && $item->stepNeedsTs($currentStep->step_number)) {
+                $needsTs = $request->has('needs_ts');
+                $item->update([
+                    'needs_ts' => $needsTs,
+                    'ts_category_id' => $needsTs ? $request->ts_category_id : null,
+                    'ts_status' => $needsTs ? 'pending' : null,
+                ]);
+                Log::info('🟦 TS Info updated', [
+                    'needs_ts' => $needsTs,
+                    'ts_category_id' => $needsTs ? $request->ts_category_id : null
+                ]);
+            }
 
             // Mark current step as approved
             Log::info('🟦 Updating step status to approved...');

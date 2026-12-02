@@ -448,6 +448,7 @@ class ApprovalRequestApiController extends Controller
             'required_action' => $step->required_action,
             'approver_type'   => $step->approver_type,
             'status'          => $step->status,
+            'needs_ts'        => (bool) ($step->requestItem?->stepNeedsTs($step->step_number) ?? false),
         ];
     }
 

@@ -98,8 +98,15 @@ class ApprovalRequestItem extends Model
      */
     public function currentStepNeedsTs(): bool
     {
-        $step = $this->currentStep;
-        if (!$step) {
+        return $this->stepNeedsTs($this->currentStep?->step_number);
+    }
+
+    /**
+     * Apakah step tertentu membutuhkan Technical Support (needs_ts).
+     */
+    public function stepNeedsTs(?int $stepNumber): bool
+    {
+        if ($stepNumber === null) {
             return false;
         }
 
@@ -109,8 +116,8 @@ class ApprovalRequestItem extends Model
         }
 
         foreach ($workflow->workflow_steps as $i => $ws) {
-            $stepNumber = isset($ws['step_number']) ? (int) $ws['step_number'] : ($i + 1);
-            if ($stepNumber === (int) $step->step_number) {
+            $wsNumber = isset($ws['step_number']) ? (int) $ws['step_number'] : ($i + 1);
+            if ($wsNumber === (int) $stepNumber) {
                 return (bool) ($ws['needs_ts'] ?? false);
             }
         }

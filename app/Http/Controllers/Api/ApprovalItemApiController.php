@@ -124,13 +124,17 @@ class ApprovalItemApiController extends Controller
             return response()->json(['status' => 'error', 'message' => 'Anda tidak memiliki akses untuk approve item ini.'], 403);
         }
 
+        // Technical Support hanya relevan jika step ini dikonfigurasi needs_ts.
+        $stepNeedsTs     = $item->stepNeedsTs($currentStep->step_number);
+        $needsTsRequested = $stepNeedsTs && $request->boolean('needs_ts');
+
         // Build validation rules based on required_action
         $rules = [
             'comments'          => 'nullable|string|max:1000',
             'step_attachments'  => 'nullable|array',
             'step_attachments.*'=> 'nullable|file|max:10240|mimes:pdf,doc,docx,jpg,jpeg,png',
             'needs_ts'          => 'nullable|boolean',
-            'ts_category_id'    => 'required_with:needs_ts|nullable|exists:ts_categories,id',
+            'ts_category_id'    => [$needsTsRequested ? 'required' : 'nullable', 'exists:ts_categories,id'],
         ];
 
         if ($currentStep->hasRequiredAction('input_price') && (is_null($item->unit_price) || $item->unit_price <= 0)) {
@@ -174,14 +178,15 @@ class ApprovalItemApiController extends Controller
                 $item->update(['fs_document' => $fsPath]);
             }
 
-            // Update Technical Support info (based on the current workflow step's needs_ts)
-            $stepNeedsTs = app(\App\Models\ApprovalRequestItem::class)->currentStepNeedsTs();
-            $needsTs = $stepNeedsTs && ($request->has('needs_ts')) && ($request->needs_ts == '1' || $request->needs_ts == 'true' || $request->boolean('needs_ts'));
-            $item->update([
-                'needs_ts'       => $needsTs,
-                'ts_category_id' => $needsTs ? $request->ts_category_id : null,
-                'ts_status'      => $needsTs ? 'pending' : 'pending',
-            ]);
+            // Update Technical Support info hanya untuk step yang memang needs_ts.
+            // Step lain tidak boleh menghapus kebutuhan TS yang sudah diset sebelumnya.
+            if ($stepNeedsTs) {
+                $item->update([
+                    'needs_ts'       => $needsTsRequested,
+                    'ts_category_id' => $needsTsRequested ? $request->ts_category_id : null,
+                    'ts_status'      => $needsTsRequested ? 'pending' : null,
+                ]);
+            }
 
             // Handle step attachments (nullable — simpan jika ada file)
             if ($request->hasFile('step_attachments')) {
@@ -448,6 +453,7 @@ class ApprovalItemApiController extends Controller
                 'required_actions'=> $currentStep->getAllRequiredActions(),
                 'approver_type'   => $currentStep->approver_type,
                 'status'          => $currentStep->status,
+                'needs_ts'        => $item->currentStepNeedsTs(),
             ] : null,
             'steps' => $item->steps->map(fn($s) => [
                 'id'              => $s->id,
