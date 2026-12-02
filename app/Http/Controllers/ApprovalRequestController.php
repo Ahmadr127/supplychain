@@ -359,9 +359,16 @@ class ApprovalRequestController extends Controller
                 if (isset($itemData['uploaded_file']) && $itemData['uploaded_file'] instanceof \Illuminate\Http\UploadedFile) {
                     $uploadedFilePath = $itemData['uploaded_file']->store('approval_items_tmp', 'local');
                     $uploadedFileName = basename($uploadedFilePath);
-                    // Validate it's a PDF
-                    $content = file_get_contents($uploadedFilePath);
-                    if ($content === false || !str_starts_with($content, '%PDF')) {
+                    // Validate it's a PDF - cek path ada sebelum membaca
+                    if (Storage::disk('local')->exists($uploadedFilePath)) {
+                        $content = file_get_contents($uploadedFilePath);
+                        if ($content === false || !str_starts_with($content, '%PDF')) {
+                            Storage::disk('local')->delete($uploadedFilePath);
+                            $uploadedFilePath = null;
+                            $uploadedFileName = null;
+                        }
+                    } else {
+                        // File tidak ditemukan di lokasi yang diharapkan - anggap gagal
                         Storage::disk('local')->delete($uploadedFilePath);
                         $uploadedFilePath = null;
                         $uploadedFileName = null;
@@ -734,9 +741,16 @@ class ApprovalRequestController extends Controller
                 if (isset($itemData['uploaded_file']) && $itemData['uploaded_file'] instanceof \Illuminate\Http\UploadedFile) {
                     $uploadedFilePath = $itemData['uploaded_file']->store('approval_items_tmp', 'local');
                     $uploadedFileName = basename($uploadedFilePath);
-                    // Validate it's a PDF
-                    $content = file_get_contents($uploadedFilePath);
-                    if ($content === false || !str_starts_with($content, '%PDF')) {
+                    // Validate it's a PDF - cek path ada sebelum membaca
+                    if (Storage::disk('local')->exists($uploadedFilePath)) {
+                        $content = file_get_contents($uploadedFilePath);
+                        if ($content === false || !str_starts_with($content, '%PDF')) {
+                            Storage::disk('local')->delete($uploadedFilePath);
+                            $uploadedFilePath = null;
+                            $uploadedFileName = null;
+                        }
+                    } else {
+                        // File tidak ditemukan di lokasi yang diharapkan - anggap gagal
                         Storage::disk('local')->delete($uploadedFilePath);
                         $uploadedFilePath = null;
                         $uploadedFileName = null;
