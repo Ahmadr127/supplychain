@@ -772,57 +772,17 @@
                 }
 
                 // Unggah lampiran via multipart/form-data
-                fileCount.innerHTML = `<i class="fas fa-spinner fa-spin text-blue-500 mr-1.5 text-sm shrink-0"></i> <span class="text-gray-600">Mengunggah...</span>`;
-                fileBtn.disabled = true;
+                fileCount.innerHTML = `<i class="fas fa-file-pdf text-blue-500 mr-1.5 text-sm shrink-0"></i> <span class="text-gray-600">Pilih file</span>`;
+                fileBtn.disabled = false;
 
-                const uploaded = [];
-                const failed = [];
-
-                for (const file of fileList) {
-                    try {
-                        const formData = new FormData();
-                        formData.append('name', file.name);
-                        formData.append('file', file);
-
-                        const res = await fetch("{{ route('approval-requests.upload-item-file') }}", {
-                            method: 'POST',
-                            headers: {
-                                'X-Requested-With': 'XMLHttpRequest',
-                                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-                            },
-                            body: formData
-                        });
-                        const json = await res.json().catch(() => ({}));
-                        if (!res.ok || !json.success || !json.id) {
-                            throw new Error(json.message || 'Gagal mengunggah');
-                        }
-
-                        uploaded.push({ id: json.id, name: json.name, size: json.size });
-                        uploadedFileInfo[json.id] = { name: json.name, size: json.size };
-                    } catch (err) {
-                        failed.push(`${file.name}${err.message ? ' (' + err.message + ')' : ''}`);
+                if (fileInput && fileInput.files.length > 0) {
+                    const n = fileInput.files.length;
+                    if (n === 1) {
+                        fileCount.innerHTML = `<i class="fas fa-file-pdf text-blue-500 mr-1.5 text-sm shrink-0"></i> <span class="text-gray-600">1 file</span>`;
+                    } else {
+                        fileCount.innerHTML = `<i class="fas fa-file-pdf text-blue-500 mr-1.5 text-sm shrink-0"></i> <span class="text-gray-600">${n} files</span>`;
                     }
                 }
-
-                fileBtn.disabled = false;
-                fileInput.value = '';
-
-                row.uploaded_files = (row.uploaded_files || []).concat(uploaded.map(u => u.id));
-
-                if (failed.length > 0) {
-                    const failedTxt = failed.map(escapeHtml).join(', ');
-                    fileCount.innerHTML = `<i class="fas fa-exclamation-triangle text-red-500 mr-1.5 text-sm shrink-0"></i> <span class="truncate font-medium text-red-600" title="${failedTxt}">Gagal: ${failedTxt}</span>`;
-                    fileCount.setAttribute('title', failedTxt);
-                }
-
-                if (uploaded.length > 0) {
-                    const names = uploaded.map(u => escapeHtml(u.name)).join(', ');
-                    const totalTxt = uploaded.length === 1 ? names : `${uploaded.length} file: ${names}`;
-                    fileCount.innerHTML = `<i class="fas fa-check-circle text-green-500 mr-1.5 text-sm shrink-0"></i> <span class="truncate font-medium text-gray-700" title="${names}">${totalTxt}</span>`;
-                    fileCount.setAttribute('title', names);
-                }
-            });
-        }
         notesInput.addEventListener('change', function() {
             row.notes = this.value;
         });
