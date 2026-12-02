@@ -261,10 +261,10 @@
                     </x-sidebar-dropdown-menu>
                 @endif
 
-                {{-- Technical Support Menu --}}
+                {{-- Technical Expert Menu --}}
                 @if(auth()->user()->hasPermission('access_technical_support') || auth()->user()->hasPermission('manage_settings'))
                     <x-sidebar-dropdown-menu 
-                        title="Technical Support" 
+                        title="Technical Expert" 
                         icon="fa-tools" 
                         routePrefix="technical-support.*,ts-categories.*"
                         defaultOpen="false">

@@ -77,7 +77,7 @@ class TechnicalSupportController extends Controller
     {
         // Validasi apakah item ini butuh TS
         if (!$item->needs_ts) {
-            abort(404, 'Item tidak membutuhkan Technical Support.');
+            abort(404, 'Item tidak membutuhkan Technical Expert.');
         }
 
         $item->load(['approvalRequest.requester', 'masterItem.itemCategory', 'approvalRequest.workflow']);
@@ -109,7 +109,7 @@ class TechnicalSupportController extends Controller
         }
 
         if (!$hasAccess) {
-            abort(403, 'Anda tidak memiliki akses sebagai Technical Support untuk item ini.');
+            abort(403, 'Anda tidak memiliki akses sebagai Technical Expert untuk item ini.');
         }
 
         return view('technical-support.show', compact('item'));
@@ -118,7 +118,7 @@ class TechnicalSupportController extends Controller
     public function update(Request $request, ApprovalRequestItem $item)
     {
         if (!$item->needs_ts) {
-            abort(404, 'Item tidak membutuhkan Technical Support.');
+            abort(404, 'Item tidak membutuhkan Technical Expert.');
         }
 
         $validator = Validator::make($request->all(), [

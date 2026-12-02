@@ -265,7 +265,7 @@
                                     @if($item->ts_status === 'done' && $item->ts_specification)
                                         <div class="text-xs text-gray-800 whitespace-pre-wrap bg-white p-2 rounded border border-gray-200">{{ $item->ts_specification }}</div>
                                     @elseif($item->ts_status === 'pending')
-                                        <div class="text-xs text-gray-500 italic">Menunggu input spesifikasi dari Technical Support...</div>
+                                        <div class="text-xs text-gray-500 italic">Menunggu input spesifikasi dari Technical Expert...</div>
                                     @endif
                                 </div>
                             </div>

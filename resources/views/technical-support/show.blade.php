@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Detail Technical Support')
+@section('title', 'Detail Technical Expert')
 
 @section('content')
 <div class="mb-4 flex items-center justify-between">
@@ -73,12 +73,12 @@
         </div>
     </div>
 
-    <!-- Form Technical Support -->
+    <!-- Form Technical Expert -->
     <div class="md:col-span-2">
         <div class="bg-white rounded-lg shadow-sm border border-gray-200">
             <div class="px-6 py-4 border-b border-gray-200 bg-blue-50 rounded-t-lg">
                 <h3 class="text-lg font-semibold text-blue-800">
-                    <i class="fas fa-tools mr-2"></i> Input Spesifikasi Technical Support
+                    <i class="fas fa-tools mr-2"></i> Input Spesifikasi Technical Expert
                 </h3>
             </div>
             

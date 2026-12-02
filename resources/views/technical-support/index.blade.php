@@ -1,14 +1,14 @@
 @extends('layouts.app')
 
-@section('title', 'Antrean Technical Support')
+@section('title', 'Antrean Technical Expert')
 
 @section('content')
 <div class="bg-white rounded-lg shadow-sm border border-gray-200">
     <div class="p-6 border-b border-gray-200">
         <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
             <div>
-                <h2 class="text-xl font-semibold text-gray-800">Antrean Technical Support</h2>
-                <p class="text-sm text-gray-500 mt-1">Daftar item yang membutuhkan input spesifikasi dari Technical Support</p>
+                <h2 class="text-xl font-semibold text-gray-800">Antrean Technical Expert</h2>
+                <p class="text-sm text-gray-500 mt-1">Daftar item yang membutuhkan input spesifikasi dari Technical Expert</p>
             </div>
             
             <form method="GET" action="{{ route('technical-support.index') }}" class="w-full sm:w-auto flex flex-col sm:flex-row gap-3">
@@ -86,7 +86,7 @@
                     <tr>
                         <td colspan="6" class="px-6 py-8 text-center text-gray-500">
                             <i class="fas fa-clipboard-list text-3xl mb-3 text-gray-300"></i>
-                            <p>Tidak ada antrean Technical Support.</p>
+                            <p>Tidak ada antrean Technical Expert.</p>
                         </td>
                     </tr>
                 @endforelse

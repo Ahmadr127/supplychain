@@ -6,7 +6,7 @@
             <i class="fas fa-arrow-left"></i>
         </a>
         <h2 class="font-semibold text-xl text-gray-800 leading-tight">
-            Edit Kategori Technical Support: {{ $tsCategory->name }}
+            Edit Kategori Technical Expert: {{ $tsCategory->name }}
         </h2>
     </div>
 @endsection

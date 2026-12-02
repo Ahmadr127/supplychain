@@ -112,13 +112,13 @@ class TechnicalSupportApiController extends Controller
     public function show(ApprovalRequestItem $item)
     {
         if (!$item->needs_ts) {
-            return response()->json(['status' => 'error', 'message' => 'Item tidak membutuhkan Technical Support.'], 404);
+            return response()->json(['status' => 'error', 'message' => 'Item tidak membutuhkan Technical Expert.'], 404);
         }
 
         $item->load(['approvalRequest.requester', 'masterItem.itemCategory', 'masterItem.unit', 'approvalRequest.workflow', 'tsCategory']);
         
         if (!$this->checkAccess($item)) {
-            return response()->json(['status' => 'error', 'message' => 'Anda tidak memiliki akses sebagai Technical Support untuk item ini.'], 403);
+            return response()->json(['status' => 'error', 'message' => 'Anda tidak memiliki akses sebagai Technical Expert untuk item ini.'], 403);
         }
 
         return response()->json([
@@ -134,11 +134,11 @@ class TechnicalSupportApiController extends Controller
     public function update(Request $request, ApprovalRequestItem $item)
     {
         if (!$item->needs_ts) {
-            return response()->json(['status' => 'error', 'message' => 'Item tidak membutuhkan Technical Support.'], 404);
+            return response()->json(['status' => 'error', 'message' => 'Item tidak membutuhkan Technical Expert.'], 404);
         }
 
         if (!$this->checkAccess($item)) {
-            return response()->json(['status' => 'error', 'message' => 'Anda tidak memiliki akses sebagai Technical Support untuk item ini.'], 403);
+            return response()->json(['status' => 'error', 'message' => 'Anda tidak memiliki akses sebagai Technical Expert untuk item ini.'], 403);
         }
 
         $validator = Validator::make($request->all(), [
@@ -156,7 +156,7 @@ class TechnicalSupportApiController extends Controller
 
         return response()->json([
             'status'  => 'success',
-            'message' => 'Spesifikasi Technical Support berhasil disimpan.',
+            'message' => 'Spesifikasi Technical Expert berhasil disimpan.',
             'data'    => $this->formatTsItem($item->fresh())
         ]);
     }
@@ -168,11 +168,11 @@ class TechnicalSupportApiController extends Controller
     public function destroy(ApprovalRequestItem $item)
     {
         if (!$item->needs_ts) {
-            return response()->json(['status' => 'error', 'message' => 'Item tidak membutuhkan Technical Support.'], 404);
+            return response()->json(['status' => 'error', 'message' => 'Item tidak membutuhkan Technical Expert.'], 404);
         }
 
         if (!$this->checkAccess($item)) {
-            return response()->json(['status' => 'error', 'message' => 'Anda tidak memiliki akses sebagai Technical Support untuk item ini.'], 403);
+            return response()->json(['status' => 'error', 'message' => 'Anda tidak memiliki akses sebagai Technical Expert untuk item ini.'], 403);
         }
 
         $item->update([
@@ -182,7 +182,7 @@ class TechnicalSupportApiController extends Controller
 
         return response()->json([
             'status'  => 'success',
-            'message' => 'Spesifikasi Technical Support berhasil direset.',
+            'message' => 'Spesifikasi Technical Expert berhasil direset.',
             'data'    => $this->formatTsItem($item->fresh())
         ]);
     }

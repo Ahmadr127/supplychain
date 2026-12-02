@@ -480,13 +480,13 @@ $isReleaseStep = $currentPendingStep && ($currentPendingStep->step_phase ?? 'app
                     </div>
                 @endif
 
-                <!-- Technical Support Selector -->
+                <!-- Technical Expert Selector -->
                 @if($item->currentStepNeedsTs())
                 <template x-if="action === 'approve'">
                     <div x-data="{ needsTs: {{ $item->needs_ts ? 'true' : 'false' }} }" class="space-y-2">
                         <div class="flex items-center gap-2">
                             <input type="checkbox" id="needs_ts_{{ $item->id }}" name="needs_ts" value="1" x-model="needsTs" class="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded">
-                            <label for="needs_ts_{{ $item->id }}" class="text-sm font-medium text-gray-700">Butuh Bantuan Technical Support</label>
+                            <label for="needs_ts_{{ $item->id }}" class="text-sm font-medium text-gray-700">Butuh Bantuan Technical Expert</label>
                         </div>
                         
                         <div x-show="needsTs" x-transition class="bg-gray-50 p-3 rounded-md border border-gray-200">

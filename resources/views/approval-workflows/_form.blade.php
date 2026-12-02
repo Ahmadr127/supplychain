@@ -136,11 +136,11 @@
         @enderror
     </div>
 
-    {{-- Technical Support Config Section --}}
+    {{-- Technical Expert Config Section --}}
     <div class="bg-white rounded-none shadow-none p-6 mb-0 border-b border-gray-200">
-        <h3 class="text-lg font-semibold text-gray-900 mb-4">Konfigurasi Technical Support (Opsional)</h3>
+        <h3 class="text-lg font-semibold text-gray-900 mb-4">Konfigurasi Technical Expert (Opsional)</h3>
         <p class="text-sm text-gray-600 mb-4">
-            Pilih kategori TS yang memicu antrean Technical Support (TS) dan tentukan siapa TS-nya. 
+            Pilih kategori TS yang memicu antrean Technical Expert (TS) dan tentukan siapa TS-nya. 
             Item dengan kategori ini tidak akan memblokir persetujuan, melainkan diproses secara paralel oleh TS.
         </p>
 
@@ -487,7 +487,7 @@
                 <div class="md:col-span-2">
                     <label class="inline-flex items-center gap-2 text-sm font-medium text-gray-700">
                         <input type="checkbox" name="workflow_steps[${stepNumber}][needs_ts]" value="1" ${data.needs_ts ? 'checked' : ''} class="h-4 w-4 text-blue-600 border-gray-300 rounded">
-                        Butuh Bantuan Technical Support (step ini)
+                        Butuh Bantuan Technical Expert (step ini)
                     </label>
                 </div>
 

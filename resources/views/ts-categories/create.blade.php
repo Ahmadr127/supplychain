@@ -2,7 +2,7 @@
 
 @section('header')
     <h2 class="font-semibold text-xl text-gray-800 leading-tight">
-        Tambah Kategori Technical Support
+        Tambah Kategori Technical Expert
     </h2>
 @endsection
 
