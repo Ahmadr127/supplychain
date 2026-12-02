@@ -6,7 +6,7 @@
 <div class="w-full max-w-full px-0">
     <div class="bg-white w-full max-w-full shadow-none rounded-none">
         <div class="p-2 max-w-full">
-            <form id="approval-form" action="{{ route('approval-requests.update', $approvalRequest) }}" method="POST" enctype="multipart/form-data">
+            <form id="approval-form" action="{{ route('approval-requests.update', $approvalRequest) }}" method="POST">
                 @csrf
                 @method('PUT')
                 @include('approval-requests._form', [

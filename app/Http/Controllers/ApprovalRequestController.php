@@ -214,7 +214,8 @@ class ApprovalRequestController extends Controller
             'items.*.allocation_department_id' => 'nullable|exists:departments,id',
             'items.*.letter_number' => 'nullable|string|max:255',
             'items.*.notes' => 'nullable|string|max:500',
-            'items.*.files.*' => 'nullable|file|mimes:pdf|max:2048',
+            'items.*.uploaded_files' => 'nullable|array',
+            'items.*.uploaded_files.*' => 'nullable|string',
             'items.*.fs_document' => 'nullable|file|mimes:pdf|max:5120', // Per-item FS document
         ]);
 
@@ -377,23 +378,8 @@ class ApprovalRequestController extends Controller
                 // Initialize per-item approval steps from workflow (NEW)
                 $this->initializeItemSteps($approvalRequest, $item);
 
-                // Store per-item files if any
-                if (isset($itemData['files']) && is_array($itemData['files'])) {
-                    foreach ($itemData['files'] as $uploaded) {
-                        if (!$uploaded || !($uploaded instanceof \Illuminate\Http\UploadedFile)) continue;
-                        $path = $uploaded->store('approval_items', 'public');
-                        \DB::table('approval_request_item_files')->insert([
-                            'approval_request_id' => $approvalRequest->id,
-                            'master_item_id' => $masterItemId,
-                            'original_name' => $uploaded->getClientOriginalName(),
-                            'path' => $path,
-                            'mime' => $uploaded->getClientMimeType(),
-                            'size' => $uploaded->getSize(),
-                            'created_at' => now(),
-                            'updated_at' => now(),
-                        ]);
-                    }
-                }
+                // Store per-item files if any (diunggah terpisah via AJAX)
+                $this->storeUploadedFiles($approvalRequest, $masterItemId, $itemData['uploaded_files'] ?? []);
             }
         }
 
@@ -632,7 +618,8 @@ class ApprovalRequestController extends Controller
             'items.*.allocation_department_id' => 'nullable|exists:departments,id',
             'items.*.letter_number' => 'nullable|string|max:255',
             'items.*.notes' => 'nullable|string|max:500',
-            'items.*.files.*' => 'nullable|file|mimes:pdf|max:2048',
+            'items.*.uploaded_files' => 'nullable|array',
+            'items.*.uploaded_files.*' => 'nullable|string',
             'items.*.fs_document' => 'nullable|file|mimes:pdf|max:5120', // Per-item FS document
         ]);
 
@@ -756,23 +743,8 @@ class ApprovalRequestController extends Controller
                     $this->initializeItemSteps($approvalRequest, $item);
                 }
 
-                // Handle files (always allow adding files)
-                if (isset($itemData['files']) && is_array($itemData['files'])) {
-                    foreach ($itemData['files'] as $uploaded) {
-                        if (!$uploaded || !($uploaded instanceof \Illuminate\Http\UploadedFile)) continue;
-                        $path = $uploaded->store('approval_items', 'public');
-                        \DB::table('approval_request_item_files')->insert([
-                            'approval_request_id' => $approvalRequest->id,
-                            'master_item_id' => $masterItemId,
-                            'original_name' => $uploaded->getClientOriginalName(),
-                            'path' => $path,
-                            'mime' => $uploaded->getClientMimeType(),
-                            'size' => $uploaded->getSize(),
-                            'created_at' => now(),
-                            'updated_at' => now(),
-                        ]);
-                    }
-                }
+                // Handle files (always allow adding files, diunggah terpisah via AJAX)
+                $this->storeUploadedFiles($approvalRequest, $masterItemId, $itemData['uploaded_files'] ?? []);
             }
 
             // Handle deletions (items in DB but not in form)
@@ -805,6 +777,115 @@ class ApprovalRequestController extends Controller
 
         return redirect()->route('approval-requests.my-requests')
                         ->with('success', 'Approval request berhasil diperbarui!');
+    }
+
+    /**
+     * Unggah lampiran item secara terpisah dari submit form.
+     * Tujuannya agar POST utama tidak lagi membawa body multipart besar
+     * (multipart besar rawan ditolak ModSecurity: MULTIPART_UNMATCHED_BOUNDARY).
+     */
+    public function uploadItemFile(Request $request)
+    {
+        $request->validate([
+            'file' => 'required|file|mimes:pdf|max:2048',
+        ]);
+
+        $file = $request->file('file');
+        $tmpPath = $file->store('approval_items_tmp', 'local');
+
+        $payload = [
+            'path' => $tmpPath,
+            'original_name' => $file->getClientOriginalName(),
+            'mime' => $file->getClientMimeType(),
+            'size' => $file->getSize(),
+            'user_id' => auth()->id(),
+        ];
+
+        // Bersihkan sisa unggahan yang tidak pernah disubmit (> 1 hari).
+        $staleLimit = now()->subDay()->timestamp;
+        foreach (Storage::disk('local')->files('approval_items_tmp') as $stale) {
+            if (Storage::disk('local')->lastModified($stale) < $staleLimit) {
+                Storage::disk('local')->delete($stale);
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'token' => $this->makeUploadToken($payload),
+            'name' => $payload['original_name'],
+            'size' => $payload['size'],
+        ]);
+    }
+
+    /**
+     * Token base64url + HMAC, aman dikirim lewat form urlencoded (tanpa karakter '+').
+     */
+    private function makeUploadToken(array $payload): string
+    {
+        $encoded = rtrim(strtr(base64_encode(json_encode($payload)), '+/', '-_'), '=');
+
+        return $encoded . '.' . hash_hmac('sha256', $encoded, (string) config('app.key'));
+    }
+
+    private function parseUploadToken($token): ?array
+    {
+        if (!is_string($token) || !str_contains($token, '.')) {
+            return null;
+        }
+
+        [$encoded, $signature] = explode('.', $token, 2);
+        $expected = hash_hmac('sha256', $encoded, (string) config('app.key'));
+        if (!hash_equals($expected, $signature)) {
+            return null;
+        }
+
+        $json = base64_decode(strtr($encoded, '-_', '+/'), true);
+        $payload = $json ? json_decode($json, true) : null;
+
+        return is_array($payload) ? $payload : null;
+    }
+
+    /**
+     * Pindahkan lampiran hasil unggahan terpisah ke penyimpanan permanen.
+     */
+    private function storeUploadedFiles(ApprovalRequest $approvalRequest, int $masterItemId, $tokens): void
+    {
+        foreach ((array) $tokens as $token) {
+            $payload = $this->parseUploadToken($token);
+            if (!$payload) {
+                continue;
+            }
+            if ((int) ($payload['user_id'] ?? 0) !== (int) auth()->id()) {
+                continue;
+            }
+
+            $tmpPath = (string) ($payload['path'] ?? '');
+            if ($tmpPath === '' || !Storage::disk('local')->exists($tmpPath)) {
+                continue;
+            }
+
+            $finalPath = 'approval_items/' . basename($tmpPath);
+            $stream = Storage::disk('local')->readStream($tmpPath);
+            if ($stream === false) {
+                continue;
+            }
+            Storage::disk('public')->writeStream($finalPath, $stream);
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+            Storage::disk('local')->delete($tmpPath);
+
+            DB::table('approval_request_item_files')->insert([
+                'approval_request_id' => $approvalRequest->id,
+                'master_item_id' => $masterItemId,
+                'original_name' => $payload['original_name'] ?? basename($finalPath),
+                'path' => $finalPath,
+                'mime' => $payload['mime'] ?? null,
+                'size' => (int) ($payload['size'] ?? 0),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
     }
 
     public function destroy(ApprovalRequest $approvalRequest)
