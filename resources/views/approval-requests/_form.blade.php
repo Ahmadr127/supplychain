@@ -82,8 +82,8 @@
             </div>
 
         </div>        <!-- Items Section -->
-        <div id="itemsSection" class="w-full">
-            <div class="flex items-center justify-between mb-2">
+        <div id="itemsSection" class="w-full" data-pdf-compressor-scope>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <h3 class="text-lg font-semibold text-gray-900">Item yang Diminta</h3>
                 <button type="button" onclick="addRow()"
                     class="bg-blue-600 hover:bg-blue-700 text-white font-medium py-1 px-3 rounded-lg text-sm transition-colors duration-200">
@@ -179,22 +179,19 @@
     let rows = [];
     let staticSectionShown = false;
     let staticRowsAppended = false;
+    // Dipakai untuk memulihkan label tombol submit setelah penantian kompresi.
+    const isEditMode = {{ $isEdit ? 'true' : 'false' }};
     let currentItemTypeId = {!! $isEdit ? $approvalRequest->item_type_id ?? 'null' : 'null' !!};
     const allCategories = {!! json_encode(($itemCategories ?? collect())->map(function($c){return ['id'=>$c->id,'name'=>$c->name];})->values(), JSON_HEX_APOS|JSON_HEX_QUOT) !!} || [];
     const allDepartments = {!! json_encode(($departments ?? collect())->map(function($d){return ['id'=>$d->id,'name'=>$d->name];})->values(), JSON_HEX_APOS|JSON_HEX_QUOT) !!} || [];
 
     // Maksimal 2 MB per file - samakan dengan validasi backend (max:2048).
     const MAX_ITEM_FILE_SIZE = 2 * 1024 * 1024;
-    // Maksimal total seluruh file dalam satu submit. Request multipart yang terlalu besar
-    // rawan dipotong di tengah jalan dan ditolak ModSecurity (MULTIPART_UNMATCHED_BOUNDARY).
-    const MAX_TOTAL_UPLOAD_SIZE = 5 * 1024 * 1024;
 
-    // Info ukuran tiap lampiran yang sudah diunggah (token -> {name, size}).
-    const uploadedFileInfo = {};
-
+    // Helper ukuran file (dipakai untuk menampilkan nama + ukuran lampiran).
     function formatFileSize(bytes) {
         if (bytes >= 1024 * 1024) {
-            return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+            return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
         }
         return Math.ceil(bytes / 1024) + ' KB';
     }
@@ -257,6 +254,10 @@
                 return;
             }
 
+            // Selalu cegah submit native. Form dikirim manual lewat form.submit()
+            // setelah validasi, penantian kompresi, dan hidden input siap.
+            e.preventDefault();
+
             // Hide any open suggestion dropdowns before submit
             hideAllSuggestions();
             // Sync latest input values from DOM (especially category) before validation
@@ -303,30 +304,57 @@
                 const anyContent = rows.some(r => (r.master_item_id && String(r.master_item_id)
                     .length > 0) || (r.name && r.name.trim().length > 0));
                 if (!anyContent) {
-                    e.preventDefault();
                     alert('Minimal 1 item harus diisi.');
                     return;
                 }
             @endif
             if (!valid) {
-                e.preventDefault();
                 alert(message);
                 return;
             }
 
-            // Validasi ukuran total lampiran (2 MB per file, 5 MB total).
-            // Lampiran sudah diunggah terpisah, jadi ukurannya diambil dari info unggahan.
-            let totalSize = 0;
+            // Tunggu kompresi PDF yang masih berjalan supaya file hasil kompresi
+            // (bukan file asli) yang benar-benar ikut terkirim.
+            const pendingCompression = [];
             rows.forEach((row) => {
-                totalSize += (row.uploaded_files || []).reduce((sum, id) => {
-                    const info = uploadedFileInfo[id];
-                    return sum + (info ? info.size : 0);
-                }, 0);
+                const tr = document.getElementById('row-' + row.index);
+                if (!tr) return;
+                const fileInput = tr.querySelector('.item-files');
+                if (fileInput && fileInput._compressionPromise) {
+                    pendingCompression.push(fileInput._compressionPromise);
+                }
             });
 
-            if (totalSize > MAX_TOTAL_UPLOAD_SIZE) {
-                e.preventDefault();
-                alert(`Total ukuran file ${formatFileSize(totalSize)} melebihi batas ${formatFileSize(MAX_TOTAL_UPLOAD_SIZE)}. Kurangi jumlah atau ukuran file.`);
+            if (pendingCompression.length > 0) {
+                submitButton.disabled = true;
+                submitButton.classList.add('opacity-50', 'cursor-not-allowed');
+                submitButtonText.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Mengompres PDF...';
+                await Promise.all(pendingCompression);
+                // Bersihkan penanda agar tidak menunggu kompresi yang sudah selesai.
+                rows.forEach((row) => {
+                    const tr = document.getElementById('row-' + row.index);
+                    const fileInput = tr && tr.querySelector('.item-files');
+                    if (fileInput) fileInput._compressionPromise = null;
+                });
+                submitButtonText.innerHTML = '<i class="fas fa-save mr-1"></i> ' + (isEditMode ? 'Update Request' : 'Buat Request');
+                submitButton.disabled = false;
+                submitButton.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+
+            // Validasi ukuran lampiran yang akan dikirim (maks. 2 MB per file).
+            let oversizeFile = '';
+            rows.forEach((row) => {
+                const tr = document.getElementById('row-' + row.index);
+                if (!tr) return;
+                const fileInput = tr.querySelector('.item-files');
+                const file = fileInput && fileInput.files && fileInput.files[0];
+                if (file && file.size > MAX_ITEM_FILE_SIZE) {
+                    oversizeFile = file.name;
+                }
+            });
+
+            if (oversizeFile) {
+                alert(`File "${oversizeFile}" melebihi batas 2 MB. Pilih file lain.`);
                 return;
             }
 
@@ -338,7 +366,6 @@
             submitButtonText.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Menyimpan...';
 
             // Resolve new items by name
-            e.preventDefault();
             const toResolve = rows.filter(r => (!r.master_item_id || String(r.master_item_id)
                 .length === 0) && r.name && r.name.trim().length > 0);
             if (toResolve.length) {
@@ -414,11 +441,6 @@
                 form.insertAdjacentHTML('beforeend',
                     `<input class="item-hidden" type="hidden" name="items[${row.index}][alternative_vendor]" value="${escapeHtml(row.alternative_vendor || '')}">`
                     );
-                (row.uploaded_files || []).forEach((id) => {
-                    form.insertAdjacentHTML('beforeend',
-                        `<input class="item-hidden" type="hidden" name="items[${row.index}][uploaded_files][]" value="${escapeHtml(id)}">`
-                        );
-                });
                 if (row.allocation_department_id) form.insertAdjacentHTML('beforeend',
                     `<input class="item-hidden" type="hidden" name="items[${row.index}][allocation_department_id]" value="${row.allocation_department_id}">`
                     );
@@ -536,8 +558,7 @@
             allocation_department_name: defaults.allocation_department_name || '',
             letter_number: defaults.letter_number || '',
             fs_document: defaults.fs_document || '', // Add existing FS document
-            existing_files: defaults.existing_files || [], // Add existing files
-            uploaded_files: [], // Lampiran yang sudah diunggah terpisah (id sesi)
+            existing_files: defaults.existing_files || [], // Lampiran yang sudah tersimpan di DB
             locked: defaults.locked || false
         };
         // Get department name if ID exists but name doesn't
@@ -658,19 +679,21 @@
                 <div class="flex flex-col gap-1">
                     <div class="flex flex-col gap-1.5 items-start w-full">
                         <div class="flex items-center gap-2">
-                            <input type="file" class="item-files" name="items[${row.index}][uploaded_file]" multiple accept=".pdf" style="display: none;">
-                            <button type="button" class="item-files-btn shrink-0 whitespace-nowrap h-7 px-3 inline-flex items-center justify-center text-blue-700 bg-blue-50 hover:bg-blue-100 hover:text-blue-800 border border-blue-200 rounded-md text-xs font-medium transition-colors duration-150 shadow-sm" title="Unggah dokumen PDF (maks. 2 MB per file)">
+                            <input type="file" class="item-files" name="items[${row.index}][uploaded_file]" accept="application/pdf,.pdf" style="display: none;">
+                            <button type="button" class="item-files-btn shrink-0 whitespace-nowrap h-7 px-3 inline-flex items-center justify-center text-blue-700 bg-blue-50 hover:bg-blue-100 hover:text-blue-800 border border-blue-200 rounded-md text-xs font-medium transition-colors duration-150 shadow-sm" title="Unggah dokumen PDF (maks. 2 MB)">
                                 <i class="fas fa-cloud-upload-alt mr-1.5 text-[13px]"></i> <span>Upload PDF</span>
                             </button>
                             ${row.fs_document ? `<input type="hidden" name="items[${row.index}][existing_fs_document]" value="${escapeHtml(row.fs_document)}">` : ''}
                         </div>
-                        <div class="item-files-count text-xs text-gray-600 w-full flex items-center min-w-0"></div>
-                        <div class="text-[10px] text-gray-500">PDF, maks. 2 MB per file</div>
+                        <div class="item-files-count text-[10px] text-gray-600 w-full flex items-center min-w-0"></div>
+                        <div class="text-[10px] text-gray-400 leading-none">PDF max 2 MB &middot; auto compress</div>
+                        <!-- Status kompresi untuk baris ini (Before/After). -->
+                        <div class="item-files-status" data-pdf-compressor-status></div>
                     </div>
                     ${row.existing_files && row.existing_files.length > 0 ? `
-                        <div class="existing-files text-xs text-gray-600">
-                            <span class="font-medium">File tersimpan:</span>
-                            ${row.existing_files.map(f => `<span class="ml-1">${escapeHtml(f.original_name)}</span>`).join(', ')}
+                        <div class="existing-files text-[10px] leading-tight text-gray-500 min-w-0">
+                            <div class="font-medium text-gray-600">File tersimpan</div>
+                            <div class="truncate" title="${escapeHtml(row.existing_files.map(f => f.original_name).join(', '))}">${row.existing_files.map(f => escapeHtml(f.original_name)).join(', ')}</div>
                         </div>
                     ` : ''}
                 </div>
@@ -743,9 +766,66 @@
         qtyInput.addEventListener('change', function() {
             row.quantity = parseInt(this.value) || 1;
         });
+        // --- Lampiran PDF: satu file per baris (name="items[i][uploaded_file]") ---
         if (fileBtn && fileInput) {
             fileBtn.addEventListener('click', function() {
                 fileInput.click();
+            });
+        }
+
+        if (fileInput) {
+            const statusEl = itemDiv.querySelector('.item-files-status');
+
+            // Tampilkan nama + ukuran file yang BENAR-BENAR akan dikirim.
+            // Nama file dipotong (truncate) supaya baris tetap ringkas.
+            const showSelectedFile = function() {
+                if (!fileCount) return;
+                const file = fileInput.files && fileInput.files[0];
+                if (!file) {
+                    fileCount.innerHTML = '';
+                    return;
+                }
+                fileCount.innerHTML =
+                    '<span class="flex items-center gap-1 min-w-0 w-full">' +
+                    '<i class="fas fa-file-pdf text-blue-500 text-[11px] shrink-0"></i>' +
+                    '<span class="truncate min-w-0" title="' + escapeHtml(file.name) + '">' +
+                    escapeHtml(file.name) + '</span>' +
+                    '<span class="shrink-0 text-gray-400">(' + formatFileSize(file.size) + ')</span>' +
+                    '</span>';
+            };
+
+            fileInput.addEventListener('change', function() {
+                // Nama file langsung tampil walau kompresi masih berjalan.
+                showSelectedFile();
+
+                if (!fileInput.files || !fileInput.files.length) {
+                    fileInput._compressionPromise = null;
+                    return;
+                }
+
+                // Modul kompresi tidak tersedia -> file asli tetap dikirim.
+                if (typeof window.compressPdf !== 'function') {
+                    if (statusEl) {
+                        statusEl.className = 'item-files-status text-xs text-amber-700 mt-1';
+                        statusEl.textContent = 'Modul kompresi PDF tidak tersedia. File asli akan dikirim.';
+                    }
+                    fileInput._compressionPromise = null;
+                    return;
+                }
+
+                // Preset kompresi dipilih otomatis di kode (lihat pdf-compressor.js):
+                // 'balanced' — kualitas gambar masih bagus, ukuran turun signifikan.
+                fileInput._compressionPromise = window
+                    .compressPdf(fileInput, { preset: 'balanced', statusEl: statusEl })
+                    .catch(function(err) {
+                        // compressPdf sudah menangani kegagalan; ini jaring pengaman.
+                        console.error('Kompresi PDF gagal:', err);
+                    })
+                    .finally(function() {
+                        // Perbarui nama/ukuran dengan file final (hasil kompresi
+                        // atau file asli bila kompresi gagal/tidak mengecil).
+                        showSelectedFile();
+                    });
             });
         }
 
@@ -761,13 +841,6 @@
         altVendorInput.addEventListener('change', function() {
             row.alternative_vendor = this.value;
         });
-
-        // Minimal: click handler for file input (toggle visibility)
-        if (fileBtn && fileInput) {
-            fileBtn.addEventListener('click', function() {
-                fileInput.click();
-            });
-        }
 
         // Category input handling
         if (categoryInput) {

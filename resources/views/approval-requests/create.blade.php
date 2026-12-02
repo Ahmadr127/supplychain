@@ -28,4 +28,6 @@
 <!-- Include Helper Scripts -->
 <script src="{{ asset('js/form-helpers.js') }}"></script>
 <script src="{{ asset('js/autocomplete-suggestions.js') }}"></script>
+<!-- Kompresi PDF di browser (Ghostscript WASM, aset lokal via Vite) -->
+@vite('resources/js/pdf-compressor.js')
 @endsection
