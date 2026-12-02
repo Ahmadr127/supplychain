@@ -747,42 +747,8 @@
             fileBtn.addEventListener('click', function() {
                 fileInput.click();
             });
-            fileInput.addEventListener('change', async function() {
-                const files = fileInput.files;
-                const n = files?.length || 0;
-                if (!fileCount) return;
+        }
 
-                if (n === 0) {
-                    fileCount.innerHTML = '';
-                    fileCount.removeAttribute('title');
-                    return;
-                }
-
-                const fileList = Array.from(files);
-                const oversized = fileList.filter(f => f.size > MAX_ITEM_FILE_SIZE);
-
-                if (oversized.length > 0) {
-                    const oversizedNames = oversized
-                        .map(f => `${escapeHtml(f.name)} (${formatFileSize(f.size)})`)
-                        .join(', ');
-                    fileCount.innerHTML = `<i class="fas fa-exclamation-triangle text-red-500 mr-1.5 text-sm shrink-0"></i> <span class="truncate font-medium text-red-600" title="${oversizedNames}">Melebihi 2 MB: ${oversizedNames}</span>`;
-                    fileCount.setAttribute('title', oversizedNames);
-                    fileInput.value = '';
-                    return;
-                }
-
-                // Unggah lampiran via multipart/form-data
-                fileCount.innerHTML = `<i class="fas fa-file-pdf text-blue-500 mr-1.5 text-sm shrink-0"></i> <span class="text-gray-600">Pilih file</span>`;
-                fileBtn.disabled = false;
-
-                if (fileInput && fileInput.files.length > 0) {
-                    const n = fileInput.files.length;
-                    if (n === 1) {
-                        fileCount.innerHTML = `<i class="fas fa-file-pdf text-blue-500 mr-1.5 text-sm shrink-0"></i> <span class="text-gray-600">1 file</span>`;
-                    } else {
-                        fileCount.innerHTML = `<i class="fas fa-file-pdf text-blue-500 mr-1.5 text-sm shrink-0"></i> <span class="text-gray-600">${n} files</span>`;
-                    }
-                }
         notesInput.addEventListener('change', function() {
             row.notes = this.value;
         });
