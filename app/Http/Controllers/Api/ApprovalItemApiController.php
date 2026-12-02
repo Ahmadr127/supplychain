@@ -463,6 +463,7 @@ class ApprovalItemApiController extends Controller
                 'required_action' => $s->required_action,
                 'required_actions'=> $s->getAllRequiredActions(),
                 'status'          => $s->status,
+                'needs_ts'        => $item->stepNeedsTs($s->step_number),
                 'approved_by'     => $s->approver?->name,
                 'approved_at'     => $s->approved_at,
                 'comments'        => $s->comments,
