@@ -86,19 +86,22 @@ class CleanRequests extends Command
             return 1;
         }
 
-        // Clean up storage folders
+        // Clean up storage folders (lampiran baru di local, lampiran lama di public)
         $this->info('Cleaning storage files...');
-        
+
         $directories = [
             'fs_documents',
             'approval_items',
-            'approval_request_item_files'
+            'approval_request_item_files',
+            'approval_items_tmp',
         ];
 
-        foreach ($directories as $dir) {
-            if (Storage::disk('public')->exists($dir)) {
-                $this->info("Deleting directory: {$dir}");
-                Storage::disk('public')->deleteDirectory($dir);
+        foreach (['local', 'public'] as $diskName) {
+            foreach ($directories as $dir) {
+                if (Storage::disk($diskName)->exists($dir)) {
+                    $this->info("Deleting {$diskName} directory: {$dir}");
+                    Storage::disk($diskName)->deleteDirectory($dir);
+                }
             }
         }
 

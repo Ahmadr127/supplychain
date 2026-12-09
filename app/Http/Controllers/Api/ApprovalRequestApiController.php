@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\ApprovalRequest;
+use App\Services\ItemAttachmentStorage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -409,10 +410,14 @@ class ApprovalRequestApiController extends Controller
         if (!$file) {
             return response()->json(['status' => 'error', 'message' => 'File tidak ditemukan.'], 404);
         }
-        if (!Storage::disk('public')->exists($file->path)) {
+
+        // Lampiran baru ada di disk local, lampiran lama bisa di public.
+        $disk = ItemAttachmentStorage::find($file->path);
+        if (!$disk) {
             return response()->json(['status' => 'error', 'message' => 'Path file tidak ditemukan.'], 404);
         }
-        return Storage::disk('public')->download($file->path, $file->original_name);
+
+        return $disk->download($file->path, $file->original_name);
     }
 
     public function viewAttachment($attachmentId)
@@ -421,15 +426,23 @@ class ApprovalRequestApiController extends Controller
         if (!$file) {
             return response()->json(['status' => 'error', 'message' => 'File tidak ditemukan.'], 404);
         }
-        if (!Storage::disk('public')->exists($file->path)) {
+
+        // Lampiran baru ada di disk local, lampiran lama bisa di public.
+        $disk = ItemAttachmentStorage::find($file->path);
+        if (!$disk) {
             return response()->json(['status' => 'error', 'message' => 'Path file tidak ditemukan.'], 404);
         }
 
-        $mime = $file->mime ?: Storage::disk('public')->mimeType($file->path);
+        $mime = $file->mime ?: $disk->mimeType($file->path);
         if ($mime !== 'application/pdf') {
-            return Storage::disk('public')->download($file->path, $file->original_name);
+            return $disk->download($file->path, $file->original_name);
         }
-        $stream = Storage::disk('public')->readStream($file->path);
+
+        $stream = $disk->readStream($file->path);
+        if ($stream === false) {
+            return response()->json(['status' => 'error', 'message' => 'File tidak dapat dibaca.'], 404);
+        }
+
         return response()->stream(function () use ($stream) {
             fpassthru($stream);
         }, 200, [

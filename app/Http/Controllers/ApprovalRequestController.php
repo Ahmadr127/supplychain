@@ -16,6 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use App\Services\ItemAttachmentStorage;
 use App\Services\ItemResolver;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -870,8 +871,8 @@ class ApprovalRequestController extends Controller
                 ->get();
 
             foreach ($existing as $old) {
-                if ($old->path && Storage::disk('local')->exists($old->path)) {
-                    Storage::disk('local')->delete($old->path);
+                if ($old->path) {
+                    ItemAttachmentStorage::delete($old->path);
                 }
                 \DB::table('approval_request_item_files')->where('id', $old->id)->delete();
             }
@@ -1511,12 +1512,13 @@ class ApprovalRequestController extends Controller
         if (!$file) {
             abort(404, 'File tidak ditemukan.');
         }
-        // Use public disk since files are stored there
-        if (!\Storage::disk('public')->exists($file->path)) {
+
+        // Lampiran baru ada di disk local, lampiran lama bisa di public.
+        $disk = ItemAttachmentStorage::find($file->path);
+        if (!$disk) {
             abort(404, 'Path file tidak ditemukan.');
         }
-        /** @var \Illuminate\Filesystem\FilesystemAdapter $disk */
-        $disk = \Storage::disk('public');
+
         return $disk->download($file->path, $file->original_name);
     }
 
@@ -1526,18 +1528,24 @@ class ApprovalRequestController extends Controller
         if (!$file) {
             abort(404, 'File tidak ditemukan.');
         }
-        // Use public disk since files are stored there
-        if (!\Storage::disk('public')->exists($file->path)) {
+
+        // Lampiran baru ada di disk local, lampiran lama bisa di public.
+        $disk = ItemAttachmentStorage::find($file->path);
+        if (!$disk) {
             abort(404, 'Path file tidak ditemukan.');
         }
+
         // Only allow inline view for PDFs; others fallback to download
-        $mime = $file->mime ?: \Storage::disk('public')->mimeType($file->path);
+        $mime = $file->mime ?: $disk->mimeType($file->path);
         if ($mime !== 'application/pdf') {
-            /** @var \Illuminate\Filesystem\FilesystemAdapter $disk */
-            $disk = \Storage::disk('public');
             return $disk->download($file->path, $file->original_name);
         }
-        $stream = \Storage::disk('public')->readStream($file->path);
+
+        $stream = $disk->readStream($file->path);
+        if ($stream === false) {
+            abort(404, 'File tidak dapat dibaca.');
+        }
+
         return response()->stream(function() use ($stream) {
             fpassthru($stream);
         }, 200, [
