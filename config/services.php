@@ -35,4 +35,14 @@ return [
         ],
     ],
 
+    // SSO & sinkronisasi user dua arah (reconcile)
+    'sso' => [
+        'base_url' => env('SSO_BASE_URL'),
+        'client_id' => env('SSO_CLIENT_ID'),
+        'client_secret' => env('SSO_CLIENT_SECRET'),
+        'redirect_uri' => env('SSO_REDIRECT_URI'),
+        'sync_enabled' => (bool) env('SSO_SYNC_ENABLED', false),
+        'default_role' => env('SSO_DEFAULT_ROLE'),
+    ],
+
 ];

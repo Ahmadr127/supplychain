@@ -68,96 +68,102 @@ Route::get('/auth/sso/redirect', function (\Illuminate\Http\Request $request) {
     $request->session()->put('sso_state', $state);
 
     $query = http_build_query([
-        'client_id'     => env('SSO_CLIENT_ID'),
-        'redirect_uri'  => env('SSO_REDIRECT_URI'),
+        'client_id' => config('services.sso.client_id'),
+        'redirect_uri' => config('services.sso.redirect_uri'),
         'response_type' => 'code',
-        'scope'         => '',
-        'state'         => $state,
+        'scope' => '',
+        'state' => $state,
     ]);
 
-    return redirect(env('SSO_BASE_URL') . '/oauth/authorize?' . $query);
+    return redirect(rtrim((string) config('services.sso.base_url'), '/') . '/oauth/authorize?' . $query);
 })->middleware('web')->name('auth.sso.redirect');
 
-Route::get('/auth/sso/callback', function (\Illuminate\Http\Request $request) {
-    // Validate state (CSRF protection) 
-    if ($request->state && session('sso_state')) {
-        abort_if($request->state !== session('sso_state'), 419, 'Invalid SSO state.');
+$ssoCallback = function (\Illuminate\Http\Request $request) {
+    $expected = $request->session()->pull('sso_state');
+    if ($request->filled('state') && $expected) {
+        abort_unless(hash_equals($expected, (string) $request->state), 419, 'Invalid SSO state.');
     }
 
-    // Exchange auth code with access token
+    $base = rtrim((string) config('services.sso.base_url'), '/');
+
     $tokenResponse = \Illuminate\Support\Facades\Http::asForm()
-        ->withoutVerifying()
-        ->post(env('SSO_BASE_URL') . '/oauth/token', [
-            'grant_type'    => 'authorization_code',
-            'client_id'     => env('SSO_CLIENT_ID'),
-            'client_secret' => env('SSO_CLIENT_SECRET'),
-            'redirect_uri'  => env('SSO_REDIRECT_URI'),
-            'code'          => $request->code,
+        ->acceptJson()
+        ->post($base . '/oauth/token', [
+            'grant_type' => 'authorization_code',
+            'client_id' => config('services.sso.client_id'),
+            'client_secret' => config('services.sso.client_secret'),
+            'redirect_uri' => config('services.sso.redirect_uri'),
+            'code' => $request->code,
         ]);
 
     if (! $tokenResponse->successful()) {
         $body = $tokenResponse->json();
-        $errDetail = $body['error_description']
-            ?? $body['error']
-            ?? $body['message']
-            ?? ('HTTP ' . $tokenResponse->status() . ' — ' . json_encode($body));
+        $errDetail = $body['error_description'] ?? $body['error'] ?? $body['message'] ?? ('HTTP ' . $tokenResponse->status());
+        \Illuminate\Support\Facades\Log::error('SSO token exchange failed', ['status' => $tokenResponse->status(), 'body' => $body]);
 
-        \Illuminate\Support\Facades\Log::error('SSO token exchange failed', [
-            'status' => $tokenResponse->status(),
-            'body'   => $body,
-        ]);
-
-        return redirect('/login')->withErrors([
-            'sso' => 'Gagal mendapatkan token dari SSO: ' . $errDetail,
-        ]);
+        return redirect('/login')->withErrors(['sso' => 'Gagal mendapatkan token dari SSO: ' . $errDetail]);
     }
 
     $accessToken = $tokenResponse->json('access_token');
 
-    // Fetch user data from SSO using access token
     try {
         $ssoUserResponse = \Illuminate\Support\Facades\Http::withToken($accessToken)
-            ->get(env('SSO_BASE_URL') . '/api/user');
+            ->acceptJson()
+            ->get($base . '/api/user');
         $ssoUser = $ssoUserResponse->json('data') ?? $ssoUserResponse->json();
-
-        // Validasi: NIK harus ada di response SSO
-        if (empty($ssoUser['nik'])) {
-            $errorBody = $ssoUserResponse->body();
-            \Illuminate\Support\Facades\Log::error('SSO User Fetch failed', ['status' => $ssoUserResponse->status(), 'body' => $errorBody]);
-            return redirect('/login')->withErrors(['sso' => 'Gagal mengambil data user dari SSO. Detail: ' . $errorBody]);
-        }
-    } catch (\Exception $e) {
+    } catch (\Throwable $e) {
         \Illuminate\Support\Facades\Log::error('SSO User Fetch Exception', ['message' => $e->getMessage()]);
+
         return redirect('/login')->withErrors(['sso' => 'Koneksi ke SSO gagal: ' . $e->getMessage()]);
     }
 
-    // Find local user by NIK only
-    $localUser = \App\Models\User::where('nik', $ssoUser['nik'])->first();
-
-    if ($localUser) {
-        // Update existing user data
-        $localUser->update([
-            'name'     => $ssoUser['name'],
-            'email'    => $ssoUser['email']    ?? $localUser->email,
-            'username' => $ssoUser['username'] ?? $localUser->username,
-        ]);
-    } else {
-        // Create new user if not exists
-        $localUser = \App\Models\User::create([
-            'nik'      => $ssoUser['nik'],
-            'name'     => $ssoUser['name'],
-            'email'    => $ssoUser['email']    ?? null,
-            'username' => $ssoUser['username'] ?? null,
-            'password' => bcrypt(\Illuminate\Support\Str::random(32)),
-        ]);
+    if (empty($ssoUser['nik'])) {
+        return redirect('/login')->withErrors(['sso' => 'Akun SSO belum memiliki NIK.']);
     }
 
-    // Local login & session regenerate
+    // Cocokkan user lokal: sso_id -> nik -> email
+    $localUser = ! empty($ssoUser['id'])
+        ? \App\Models\User::withTrashed()->where('sso_id', $ssoUser['id'])->first()
+        : null;
+    $localUser ??= \App\Models\User::withTrashed()->where('nik', $ssoUser['nik'])->first();
+    $localUser ??= ! empty($ssoUser['email'])
+        ? \App\Models\User::withTrashed()->where('email', $ssoUser['email'])->first()
+        : null;
+
+    $attributes = [
+        'sso_id' => $ssoUser['id'] ?? $localUser?->sso_id,
+        'sso_sync_version' => $ssoUser['sync_version'] ?? $localUser?->sso_sync_version,
+        'sso_synced_at' => now(),
+        'nik' => $ssoUser['nik'],
+        'name' => $ssoUser['name'],
+        'email' => $ssoUser['email'] ?: ($localUser->email ?? (\Illuminate\Support\Str::slug($ssoUser['nik']) . '@sso.local')),
+        'username' => $ssoUser['username'] ?: ($localUser->username ?? $ssoUser['nik']),
+    ];
+
+    $ssoPassword = $ssoUser['password'] ?? null;
+    if (is_string($ssoPassword) && $ssoPassword !== '') {
+        $attributes['password'] = $ssoPassword;
+    }
+
+    if ($localUser) {
+        if (method_exists($localUser, 'trashed') && $localUser->trashed()) {
+            $localUser->restore();
+        }
+        $localUser->fill($attributes)->save();
+    } else {
+        $attributes['password'] = $attributes['password'] ?? bcrypt(\Illuminate\Support\Str::random(32));
+        $localUser = \App\Models\User::create($attributes);
+    }
+
     \Illuminate\Support\Facades\Auth::login($localUser, remember: true);
     $request->session()->regenerate();
 
     return redirect()->intended('/dashboard');
-})->middleware('web')->name('auth.sso.callback');
+};
+
+// Kompatibel dengan redirect URI lama (/auth/sso/callback) dan default main-sso (/auth/sso-callback)
+Route::get('/auth/sso/callback', $ssoCallback)->middleware('web')->name('auth.sso.callback');
+Route::get('/auth/sso-callback', $ssoCallback)->middleware('web');
 
 // Protected routes
 Route::middleware('auth')->group(function () {
