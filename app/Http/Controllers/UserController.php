@@ -55,11 +55,24 @@ class UserController extends Controller
 
     public function store(Request $request)
     {
+        // User yang pernah dihapus (soft delete) dipulihkan bila dibuat ulang,
+        // bukan gagal validasi "username/email/nik has already been taken".
+        $trashedUser = null;
+        if ($request->filled('username')) {
+            $trashedUser = User::onlyTrashed()->where('username', $request->username)->first();
+        }
+        if (! $trashedUser && $request->filled('email')) {
+            $trashedUser = User::onlyTrashed()->where('email', $request->email)->first();
+        }
+        if (! $trashedUser && $request->filled('nik')) {
+            $trashedUser = User::onlyTrashed()->where('nik', $request->nik)->first();
+        }
+
         $validator = Validator::make($request->all(), [
             'name'          => 'required|string|max:255',
-            'nik'           => 'nullable|string|max:50|unique:users',
-            'username'      => 'required|string|max:255|unique:users',
-            'email'         => 'required|string|email|max:255|unique:users',
+            'nik'           => ['nullable', 'string', 'max:50', \Illuminate\Validation\Rule::unique('users', 'nik')->ignore($trashedUser?->id)],
+            'username'      => ['required', 'string', 'max:255', \Illuminate\Validation\Rule::unique('users', 'username')->ignore($trashedUser?->id)],
+            'email'         => ['required', 'string', 'email', 'max:255', \Illuminate\Validation\Rule::unique('users', 'email')->ignore($trashedUser?->id)],
             'password'      => 'required|string|confirmed',
             'role_id'       => 'required|exists:roles,id',
             'department_id' => 'nullable|exists:departments,id',
@@ -69,25 +82,38 @@ class UserController extends Controller
             return redirect()->back()->withErrors($validator)->withInput();
         }
 
-        $user = User::create([
+        $data = [
             'name'     => $request->name,
             'nik'      => $request->nik,
             'username' => $request->username,
             'email'    => $request->email,
             'password' => Hash::make($request->password),
             'role_id'  => $request->role_id,
-        ]);
+        ];
+
+        if ($trashedUser) {
+            $trashedUser->restore();
+            $trashedUser->update($data);
+            $user = $trashedUser;
+        } else {
+            $user = User::create($data);
+        }
 
         // Attach departemen ke pivot table jika dipilih
         if ($request->filled('department_id')) {
-            $user->departments()->attach($request->department_id, [
+            $pivot = [
                 'is_primary'  => true,
                 'is_manager'  => false,
                 'start_date'  => now()->toDateString(),
-            ]);
+            ];
+            if ($trashedUser) {
+                $user->departments()->syncWithoutDetaching([$request->department_id => $pivot]);
+            } else {
+                $user->departments()->attach($request->department_id, $pivot);
+            }
         }
 
-        return redirect()->route('users.index')->with('success', 'User berhasil dibuat!');
+        return redirect()->route('users.index')->with('success', $trashedUser ? 'User yang sebelumnya dihapus telah dipulihkan dan diperbarui!' : 'User berhasil dibuat!');
     }
 
     public function edit(User $user)
