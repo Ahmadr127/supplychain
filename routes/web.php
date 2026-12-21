@@ -151,8 +151,29 @@ $ssoCallback = function (\Illuminate\Http\Request $request) {
         }
         $localUser->fill($attributes)->save();
     } else {
+        // Role TIDAK diambil dari SSO: user baru mendapat role default lokal (SSO_DEFAULT_ROLE).
+        $defaultRoleName = config('services.sso.default_role');
+        if (is_string($defaultRoleName) && trim($defaultRoleName) !== '') {
+            $defaultRole = \App\Models\Role::whereRaw('LOWER(name) = ?', [strtolower(trim($defaultRoleName))])->first()
+                ?? \App\Models\Role::whereRaw('LOWER(display_name) = ?', [strtolower(trim($defaultRoleName))])->first();
+            if ($defaultRole) {
+                $attributes['role_id'] = $defaultRole->id;
+            }
+        }
         $attributes['password'] = $attributes['password'] ?? bcrypt(\Illuminate\Support\Str::random(32));
         $localUser = \App\Models\User::create($attributes);
+    }
+
+    // User lama tanpa role: beri role default lokal. Role user lama tidak pernah diubah (K1).
+    if (empty($localUser->role_id)) {
+        $defaultRoleName = config('services.sso.default_role');
+        if (is_string($defaultRoleName) && trim($defaultRoleName) !== '') {
+            $defaultRole = \App\Models\Role::whereRaw('LOWER(name) = ?', [strtolower(trim($defaultRoleName))])->first()
+                ?? \App\Models\Role::whereRaw('LOWER(display_name) = ?', [strtolower(trim($defaultRoleName))])->first();
+            if ($defaultRole) {
+                $localUser->forceFill(['role_id' => $defaultRole->id])->saveQuietly();
+            }
+        }
     }
 
     \Illuminate\Support\Facades\Auth::login($localUser, remember: true);

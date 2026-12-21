@@ -72,6 +72,15 @@ class SsoController extends Controller
                 $attributes['password'] = $ssoPassword;
             }
 
+            // Role TIDAK diambil dari SSO: role dikelola lokal oleh supplychain.
+            // User baru mendapat role default lokal; user lama mempertahankan role-nya.
+            if (! $user) {
+                $defaultRoleId = $this->defaultRoleId();
+                if ($defaultRoleId) {
+                    $attributes['role_id'] = $defaultRoleId;
+                }
+            }
+
             if ($user) {
                 if ($user->trashed()) {
                     $user->restore();
@@ -80,6 +89,14 @@ class SsoController extends Controller
             } else {
                 $attributes['password'] = $attributes['password'] ?? bcrypt(Str::random(32));
                 $user = User::create($attributes);
+            }
+
+            // User lama tanpa role: beri role default lokal. Role user lama tidak diubah (K1).
+            if (empty($user->role_id)) {
+                $defaultRoleId = $this->defaultRoleId();
+                if ($defaultRoleId) {
+                    $user->forceFill(['role_id' => $defaultRoleId])->saveQuietly();
+                }
             }
 
             $token = $user->createToken('Supplychain API Token')->plainTextToken;
@@ -120,6 +137,24 @@ class SsoController extends Controller
                 'error' => $e->getMessage(),
             ], 500);
         }
+    }
+
+    /**
+     * Role default lokal untuk user baru hasil login SSO.
+     * Role user lama tidak pernah diubah oleh login SSO (K1).
+     */
+    protected function defaultRoleId(): ?int
+    {
+        $name = config('services.sso.default_role');
+
+        if (! is_string($name) || trim($name) === '') {
+            return null;
+        }
+
+        $role = \App\Models\Role::whereRaw('LOWER(name) = ?', [strtolower(trim($name))])->first()
+            ?? \App\Models\Role::whereRaw('LOWER(display_name) = ?', [strtolower(trim($name))])->first();
+
+        return $role ? (int) $role->id : null;
     }
 }
 
