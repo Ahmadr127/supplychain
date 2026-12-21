@@ -33,11 +33,12 @@ class SsoRestoreRolesCommand extends Command
 
     public function handle(): int
     {
-        $path = (string) ($this->option('file') ?: storage_path('app/sso-restore-roles.csv'));
+        $path = (string) ($this->option('file') ?: $this->defaultMapPath());
 
-        if (! is_file($path)) {
-            $this->components->error("File peta role tidak ditemukan: {$path}");
-            $this->line('  Buat dari dump prod pre-SSO, atau salin file restore_roles_<client>.csv ke path di atas.');
+        if ($path === '' || ! is_file($path)) {
+            $this->components->error('File peta role tidak ditemukan: '.($path === '' ? '(tidak ada kandidat)' : $path));
+            $this->line('  Kandidat yang dicari: database/data/sso-restore-roles.csv, storage/app/sso-restore-roles.csv');
+            $this->line('  Atau sebutkan path-nya lewat --file=/path/ke/restore_roles_<client>.csv.');
 
             return self::FAILURE;
         }
@@ -154,6 +155,26 @@ class SsoRestoreRolesCommand extends Command
         $this->components->info(count($planned).' user dipulihkan role-nya.');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Path default peta role: cari di lokasi yang ikut ter-commit lebih dulu,
+     * lalu fallback ke storage/app.
+     */
+    protected function defaultMapPath(): string
+    {
+        $candidates = [
+            base_path('database/data/sso-restore-roles.csv'),
+            storage_path('app/sso-restore-roles.csv'),
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (is_file($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return $candidates[0];
     }
 
     /**
