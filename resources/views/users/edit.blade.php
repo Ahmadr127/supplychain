@@ -45,7 +45,7 @@
                         <div>
                             <label for="reset_password" class="block text-sm font-medium text-gray-700">Password Baru</label>
                             <input type="password" name="password" id="reset_password" required autocomplete="new-password"
-                                   placeholder="Minimal 8 karakter"
+                                   placeholder="Minimal 6 karakter"
                                    class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-green-500 focus:border-green-500 sm:text-sm">
                             @error('password')
                                 <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
