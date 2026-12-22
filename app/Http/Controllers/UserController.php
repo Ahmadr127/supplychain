@@ -8,9 +8,15 @@ use App\Models\Role;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use App\Services\SsoPasswordService;
 
 class UserController extends Controller
 {
+    public function __construct(protected SsoPasswordService $passwords)
+    {
+    }
+
     public function index(Request $request)
     {
         $query = User::with('role', 'departments');
@@ -73,7 +79,6 @@ class UserController extends Controller
             'nik'           => ['nullable', 'string', 'max:50', \Illuminate\Validation\Rule::unique('users', 'nik')->ignore($trashedUser?->id)],
             'username'      => ['required', 'string', 'max:255', \Illuminate\Validation\Rule::unique('users', 'username')->ignore($trashedUser?->id)],
             'email'         => ['required', 'string', 'email', 'max:255', \Illuminate\Validation\Rule::unique('users', 'email')->ignore($trashedUser?->id)],
-            'password'      => 'required|string|confirmed',
             'role_id'       => 'required|exists:roles,id',
             'department_id' => 'nullable|exists:departments,id',
         ]);
@@ -82,12 +87,15 @@ class UserController extends Controller
             return redirect()->back()->withErrors($validator)->withInput();
         }
 
+        // Password TIDAK ditetapkan admin di sini (K2): SSO = source of truth
+        // password. Baris diberi hash acak yang tidak dapat dipakai login; admin
+        // menetapkan password awal lewat reset password SSO setelah akun tertaut.
         $data = [
             'name'     => $request->name,
             'nik'      => $request->nik,
             'username' => $request->username,
             'email'    => $request->email,
-            'password' => Hash::make($request->password),
+            'password' => Hash::make(Str::random(48)),
             'role_id'  => $request->role_id,
         ];
 
@@ -130,7 +138,6 @@ class UserController extends Controller
             'nik'           => 'nullable|string|max:50|unique:users,nik,' . $user->id,
             'username'      => 'required|string|max:255|unique:users,username,' . $user->id,
             'email'         => 'required|string|email|max:255|unique:users,email,' . $user->id,
-            'password'      => 'nullable|string|confirmed',
             'role_id'       => 'required|exists:roles,id',
             'department_id' => 'nullable|exists:departments,id',
         ]);
@@ -139,6 +146,8 @@ class UserController extends Controller
             return redirect()->back()->withErrors($validator)->withInput();
         }
 
+        // Password TIDAK disunting di sini (K2). Perubahan password lewat SSO:
+        // user sendiri dari halaman Profil, admin lewat aksi reset password.
         $data = [
             'name'     => $request->name,
             'nik'      => $request->nik,
@@ -146,10 +155,6 @@ class UserController extends Controller
             'email'    => $request->email,
             'role_id'  => $request->role_id,
         ];
-
-        if ($request->filled('password')) {
-            $data['password'] = Hash::make($request->password);
-        }
 
         $user->update($data);
 
@@ -180,5 +185,35 @@ class UserController extends Controller
 
         $user->delete();
         return redirect()->route('users.index')->with('success', 'User berhasil dihapus!');
+    }
+
+    /**
+     * Reset password user oleh admin lewat SSO (tanpa password lama).
+     *
+     * Butuh flag `can_reset_passwords` aktif pada client di Main SSO.
+     */
+    public function resetPassword(Request $request, User $user)
+    {
+        $data = $request->validate([
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ], [
+            'password.required' => 'Password baru wajib diisi.',
+            'password.min' => 'Password baru minimal 8 karakter.',
+            'password.confirmed' => 'Konfirmasi password baru tidak sama.',
+        ]);
+
+        $result = $this->passwords->reset($user, $data['password']);
+
+        if (! $result['ok']) {
+            $errors = $result['errors'] ?? [];
+            if (empty($errors)) {
+                $errors = ['password' => [$result['message'] ?? 'Gagal reset password.']];
+            }
+
+            return back()->withErrors($errors)->withInput();
+        }
+
+        return redirect()->route('users.edit', $user)
+            ->with('success', 'Password berhasil direset di SSO.');
     }
 }

@@ -190,11 +190,14 @@ Route::get('/auth/sso-callback', $ssoCallback)->middleware('web');
 Route::middleware('auth')->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/profile', [\App\Http\Controllers\ProfileController::class, 'index'])->name('profile');
+    Route::put('/profile/password', [\App\Http\Controllers\ProfileController::class, 'updatePassword'])->name('profile.password.update');
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
     
     // User Management routes
     Route::middleware('permission:manage_users')->group(function () {
         Route::resource('users', UserController::class);
+        Route::post('users/{user}/reset-password', [UserController::class, 'resetPassword'])
+            ->name('users.password.reset');
         // User Import routes
         Route::get('users-import', [UserImportController::class, 'showImportForm'])->name('users.import');
         Route::post('users-import', [UserImportController::class, 'import'])->name('users.import.process');

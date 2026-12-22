@@ -205,12 +205,15 @@ class UserImportController extends Controller
                             'role_id'  => $role->id,
                         ]);
                     } else {
+                        // Password TIDAK di-hash lokal (K2): SSO = source of truth.
+                        // Hash acak tidak dapat dipakai login; password awal diatur
+                        // admin lewat reset password SSO setelah akun tertaut.
                         $user = User::create([
                             'nik'      => $nik,
                             'name'     => $name,
                             'username' => $username,
                             'email'    => $email,
-                            'password' => Hash::make('rsazra'),
+                            'password' => Hash::make(\Illuminate\Support\Str::random(48)),
                             'role_id'  => $role->id,
                         ]);
                     }

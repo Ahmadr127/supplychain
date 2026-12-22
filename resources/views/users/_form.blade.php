@@ -40,27 +40,26 @@
         @enderror
     </div>
 
-    {{-- Password --}}
-    <div>
-        <label for="password" class="block text-sm font-medium text-gray-700">
-            {{ isset($user) ? 'Password Baru (Opsional)' : 'Password' }}
-        </label>
-        <input type="password" name="password" id="password" {{ isset($user) ? '' : 'required' }}
-               class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-green-500 focus:border-green-500 sm:text-sm"
-               placeholder="{{ isset($user) ? 'Kosongkan jika tidak ingin mengubah password' : '' }}">
-        @error('password')
-            <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
-        @enderror
-    </div>
-
-    {{-- Confirm Password --}}
-    <div>
-        <label for="password_confirmation" class="block text-sm font-medium text-gray-700">
-            {{ isset($user) ? 'Konfirmasi Password Baru' : 'Konfirmasi Password' }}
-        </label>
-        <input type="password" name="password_confirmation" id="password_confirmation" {{ isset($user) ? '' : 'required' }}
-               class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-green-500 focus:border-green-500 sm:text-sm"
-               placeholder="{{ isset($user) ? 'Konfirmasi password baru' : '' }}">
+    {{-- Password: dikelola di Main SSO (K2) --}}
+    <div class="md:col-span-2">
+        <div class="rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
+            <i class="fas fa-info-circle mr-1"></i>
+            <strong>Password dikelola di Main SSO.</strong>
+            @isset($user)
+                @if($user->sso_id)
+                    Akun ini tertaut ke SSO (<code class="font-mono">sso_id {{ $user->sso_id }}</code>).
+                    Password tidak dapat disunting di form ini — gunakan kartu <em>Reset Password</em> di bawah
+                    (memanggil <code class="font-mono">POST /api/sync/password/reset</code>, butuh flag
+                    <code class="font-mono">can_reset_passwords</code>).
+                @else
+                    Akun belum tertaut ke SSO (<code class="font-mono">sso_id</code> kosong). Jalankan
+                    <code class="font-mono">php artisan sso:sync</code> agar tertaut, lalu reset password dari sini.
+                @endif
+            @else
+                Password tidak diisi saat membuat user. Setelah akun tertaut ke SSO lewat
+                <code class="font-mono">sso:sync</code>, admin dapat menetapkan password awal dari halaman Edit User.
+            @endisset
+        </div>
     </div>
 
     {{-- Role --}}
