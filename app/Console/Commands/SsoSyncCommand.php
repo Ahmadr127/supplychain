@@ -151,11 +151,15 @@ class SsoSyncCommand extends Command
             $snapshot = $result['data'];
             if (! $this->applyRemoteUser($snapshot)) {
                 // Fallback: minimal simpan marker sinkronisasi.
+                // Jangan sentuh `updated_at`: bila tersentuh, user ini masuk lagi ke
+                // jendela push siklus berikutnya dan terkirim terus sebagai "unchanged".
+                $local->timestamps = false;
                 $local->forceFill([
                     'sso_id' => $snapshot['sso_id'] ?? $local->sso_id,
                     'sso_sync_version' => $snapshot['sync_version'] ?? $local->sso_sync_version,
                     'sso_synced_at' => now(),
                 ])->saveQuietly();
+                $local->timestamps = true;
             }
         }
 
