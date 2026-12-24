@@ -82,6 +82,7 @@ class ApprovalItemApiController extends Controller
             'data'   => [
                 'item_id'                => $item->id,
                 'item_status'            => $item->status,
+                'waiting_for_ts'         => $item->isWaitingForTs(),
                 'can_approve'            => $currentStep ? $currentStep->canApprove($userId) : false,
                 'needs_price_input'      => $needsPriceInput,
                 'needs_capex_input'      => $needsCapexInput,
@@ -118,6 +119,19 @@ class ApprovalItemApiController extends Controller
 
         if (!$currentStep) {
             return response()->json(['status' => 'error', 'message' => 'Tidak ada step yang perlu di-approve.'], 422);
+        }
+
+        // Item yang masih menunggu pengisian TS belum boleh lanjut ke step berikutnya.
+        if ($item->isWaitingForTs()) {
+            Log::info('⏸️ API approve ditolak: item masih menunggu pengisian Technical Support', [
+                'item_id' => $item->id,
+                'user_id' => Auth::id(),
+            ]);
+
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Item masih menunggu pengisian spesifikasi Technical Expert (TS). Proses ke step berikutnya belum dapat dilakukan sampai TS selesai.',
+            ], 422);
         }
 
         if (!$currentStep->canApprove(Auth::id())) {
@@ -218,6 +232,27 @@ class ApprovalItemApiController extends Controller
                 } catch (\Exception $e) {
                     Log::warning('Workflow re-evaluation failed: ' . $e->getMessage());
                 }
+            }
+
+            // Jika item masih membutuhkan Technical Support (TS) yang belum diisi,
+            // tahan item di fase approval sampai TS menyimpan spesifikasi.
+            if ($item->isWaitingForTs()) {
+                $item->update(['status' => 'on progress']);
+                DB::commit();
+
+                Log::info('⏸️ API approval ditahan menunggu pengisian Technical Support', [
+                    'item_id'     => $item->id,
+                    'step_number' => $currentStep->step_number,
+                    'ts_status'   => $item->ts_status,
+                ]);
+
+                $item->refresh()->load(['masterItem', 'steps.approver', 'tsCategory']);
+
+                return response()->json([
+                    'status'  => 'success',
+                    'message' => 'Step berhasil di-approve. Item menunggu pengisian spesifikasi Technical Expert (TS) sebelum dapat dilanjutkan ke step berikutnya.',
+                    'data'    => $item,
+                ]);
             }
 
             // Advance item status
@@ -417,6 +452,7 @@ class ApprovalItemApiController extends Controller
             'ts_specification'=> $item->ts_specification,
             'ts_category_id'  => $item->ts_category_id,
             'ts_category_name'=> $item->tsCategory?->name,
+            'waiting_for_ts'  => $item->isWaitingForTs(),
             'master_item'     => $item->masterItem,
             'quantity'        => $item->quantity,
             'unit'            => $item->unit,

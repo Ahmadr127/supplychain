@@ -100,7 +100,7 @@
                             <div>
                                 <h4 class="text-yellow-800 font-medium">Menunggu Spesifikasi TS</h4>
                                 <p class="text-sm text-yellow-700 mt-1">
-                                    Item ini diidentifikasi membutuhkan spesifikasi teknis tambahan. Silakan lengkapi form di bawah ini agar proses pengajuan dapat dilanjutkan dengan spesifikasi yang tepat.
+                                    Item ini diidentifikasi membutuhkan spesifikasi teknis tambahan. Silakan lengkapi form di bawah ini agar proses pengajuan dapat dilanjutkan. Proses approval ke step berikutnya ditahan dan akan dilanjutkan otomatis setelah spesifikasi disimpan.
                                 </p>
                             </div>
                         </div>

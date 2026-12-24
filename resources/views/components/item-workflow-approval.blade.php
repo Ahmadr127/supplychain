@@ -98,6 +98,35 @@ $isReleaseStep = $currentPendingStep && ($currentPendingStep->step_phase ?? 'app
         </div>
     </div>
 
+@elseif($item->isWaitingForTs() && in_array($item->status, ['pending', 'on progress'], true))
+    {{-- Menunggu Spesifikasi Technical Expert (hanya saat item masih di fase approval) --}}
+    <div class="bg-amber-50 border border-amber-200 rounded-lg p-3 shadow-sm">
+        <div class="flex items-start gap-2">
+            <i class="fas fa-tools text-amber-600 text-sm mt-0.5"></i>
+            <div class="flex-1 min-w-0">
+                <h3 class="text-sm font-semibold text-amber-900">Menunggu Spesifikasi Technical Expert</h3>
+                <p class="text-xs text-amber-800 mt-1">
+                    Item ini membutuhkan saran/spesifikasi Technical Expert (TS). Proses approval ke step berikutnya
+                    ditahan sampai TS mengisi spesifikasi.
+                </p>
+                @if($item->tsCategory)
+                    <p class="text-[11px] text-amber-700 mt-1">
+                        <i class="fas fa-tag mr-1"></i>Kategori TS: {{ $item->tsCategory->name }}
+                    </p>
+                @endif
+                <p class="text-[11px] text-amber-700 mt-1">
+                    <i class="fas fa-clock mr-1"></i>Status TS: Menunggu pengisian
+                </p>
+                @if(auth()->check() && auth()->user()->hasPermission('access_technical_support'))
+                    <a href="{{ route('technical-support.show', $item->id) }}"
+                       class="inline-flex items-center gap-1 mt-2 text-[11px] font-medium text-amber-900 underline hover:text-amber-700">
+                        <i class="fas fa-arrow-right"></i> Buka Form Technical Expert
+                    </a>
+                @endif
+            </div>
+        </div>
+    </div>
+
 @elseif($isPurchasingStep)
     {{-- ===== PURCHASING PHASE: Redirect card, NO approval form here ===== --}}
     <div class="bg-amber-50 border border-amber-200 rounded-lg p-3 shadow-sm">

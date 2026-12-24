@@ -38,6 +38,19 @@ class ApprovalItemApprovalController extends Controller
         } else {
             Log::warning('🟥 No pending step found for this item!');
         }
+
+        // Item yang masih menunggu pengisian TS belum boleh lanjut ke step berikutnya.
+        if ($item->isWaitingForTs()) {
+            Log::info('⏸️ Approve ditolak: item masih menunggu pengisian Technical Support', [
+                'item_id' => $item->id,
+                'user_id' => auth()->id(),
+            ]);
+
+            return back()->withErrors([
+                'error' => 'Item masih menunggu pengisian spesifikasi Technical Expert (TS). Proses ke step berikutnya belum dapat dilakukan sampai TS selesai.',
+            ]);
+        }
+
         $rules = [
             'comments' => 'nullable|string|max:1000',
             'step_attachments' => 'nullable|array',
@@ -289,6 +302,25 @@ class ApprovalItemApprovalController extends Controller
                 }
             } else {
                 Log::info('⏭️ Skipping workflow re-evaluation (action not input_price)');
+            }
+
+            // Jika item membutuhkan Technical Support (TS) yang belum diisi,
+            // jangan lanjut ke step berikutnya. Step saat ini tetap approved,
+            // item ditahan di fase approval sampai TS menyimpan spesifikasi.
+            if ($item->isWaitingForTs()) {
+                $item->update(['status' => 'on progress']);
+
+                Log::info('⏸️ Approval ditahan menunggu pengisian Technical Support', [
+                    'item_id'        => $item->id,
+                    'step_number'    => $currentStep->step_number,
+                    'ts_category_id' => $item->ts_category_id,
+                    'ts_status'      => $item->ts_status,
+                ]);
+
+                DB::commit();
+
+                return redirect()->route('approval-items.show', $item->id)
+                    ->with('success', 'Step berhasil di-approve. Item menunggu pengisian spesifikasi Technical Expert (TS) sebelum dapat dilanjutkan ke step berikutnya.');
             }
             
             // Determine if current step is in release phase

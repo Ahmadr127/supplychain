@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ApprovalRequestItem;
 use App\Models\Department;
 use App\Models\TsCategory;
+use App\Services\WorkflowService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
@@ -149,14 +150,16 @@ class TechnicalSupportApiController extends Controller
             return response()->json(['status' => 'error', 'message' => $validator->errors()->first()], 422);
         }
 
-        $item->update([
-            'ts_specification' => $request->ts_specification,
-            'ts_status'        => 'done',
-        ]);
+        $resumed = app(WorkflowService::class)->completeTechnicalSupport($item, $request->ts_specification);
+
+        $message = 'Spesifikasi Technical Expert berhasil disimpan.';
+        if ($resumed) {
+            $message .= ' Proses approval dilanjutkan ke tahap berikutnya.';
+        }
 
         return response()->json([
             'status'  => 'success',
-            'message' => 'Spesifikasi Technical Expert berhasil disimpan.',
+            'message' => $message,
             'data'    => $this->formatTsItem($item->fresh())
         ]);
     }
@@ -243,6 +246,7 @@ class TechnicalSupportApiController extends Controller
             'needs_ts'            => (bool) $item->needs_ts,
             'ts_status'           => $item->ts_status,
             'ts_specification'    => $item->ts_specification, // Spec entered by TS
+            'waiting_for_ts'      => $item->isWaitingForTs(),
             'ts_category_id'      => $item->ts_category_id,
             'ts_category_name'    => $item->tsCategory->name ?? '—',
         ];

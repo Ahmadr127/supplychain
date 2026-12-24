@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ApprovalRequestItem;
 use App\Models\Department;
+use App\Services\WorkflowService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
@@ -129,11 +130,13 @@ class TechnicalSupportController extends Controller
             return redirect()->back()->withErrors($validator)->withInput();
         }
 
-        $item->update([
-            'ts_specification' => $request->ts_specification,
-            'ts_status' => 'done',
-        ]);
+        $resumed = app(WorkflowService::class)->completeTechnicalSupport($item, $request->ts_specification);
 
-        return redirect()->route('technical-support.index')->with('success', 'Spesifikasi berhasil disimpan dan status TS selesai.');
+        $message = 'Spesifikasi berhasil disimpan dan status TS selesai.';
+        if ($resumed) {
+            $message .= ' Proses approval dilanjutkan ke tahap berikutnya.';
+        }
+
+        return redirect()->route('technical-support.index')->with('success', $message);
     }
 }

@@ -140,8 +140,9 @@
     <div class="bg-white rounded-none shadow-none p-6 mb-0 border-b border-gray-200">
         <h3 class="text-lg font-semibold text-gray-900 mb-4">Konfigurasi Technical Expert (Opsional)</h3>
         <p class="text-sm text-gray-600 mb-4">
-            Pilih kategori TS yang memicu antrean Technical Expert (TS) dan tentukan siapa TS-nya. 
-            Item dengan kategori ini tidak akan memblokir persetujuan, melainkan diproses secara paralel oleh TS.
+            Pilih kategori TS yang memicu antrean Technical Expert (TS) dan tentukan siapa TS-nya.
+            Jika step yang membutuhkan TS dicentang saat approval, item tidak dapat dilanjutkan ke step berikutnya
+            sampai TS mengisi spesifikasi. Proses akan dilanjutkan otomatis setelah spesifikasi TS disimpan.
         </p>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">

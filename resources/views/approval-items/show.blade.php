@@ -251,7 +251,7 @@
                             @if($item->needs_ts)
                             <div class="mt-3 pt-3 border-t border-gray-200">
                                 <div class="text-xs font-semibold text-gray-700 mb-2">
-                                    <i class="fas fa-tools mr-1 text-blue-600"></i>Mememrlukan Saran Spesifikasi Technical Expert
+                                    <i class="fas fa-tools mr-1 text-blue-600"></i>Membutuhkan Saran Spesifikasi Technical Expert
                                 </div>
                                 <div class="bg-blue-50 rounded-md p-3 border border-blue-100">
                                     <div class="flex items-center gap-2 mb-2">
@@ -265,7 +265,12 @@
                                     @if($item->ts_status === 'done' && $item->ts_specification)
                                         <div class="text-xs text-gray-800 whitespace-pre-wrap bg-white p-2 rounded border border-gray-200">{{ $item->ts_specification }}</div>
                                     @elseif($item->ts_status === 'pending')
-                                        <div class="text-xs text-gray-500 italic">Menunggu input spesifikasi dari Technical Expert...</div>
+                                        <div class="text-xs text-gray-500 italic">
+                                            Menunggu input spesifikasi dari Technical Expert.
+                                            @if(in_array($item->status, ['pending', 'on progress'], true))
+                                                Proses approval ke step berikutnya ditahan sampai spesifikasi diisi.
+                                            @endif
+                                        </div>
                                     @endif
                                 </div>
                             </div>

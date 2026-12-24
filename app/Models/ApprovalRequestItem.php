@@ -42,6 +42,7 @@ class ApprovalRequestItem extends Model
     protected $casts = [
         'approved_at' => 'datetime',
         'reviewed_at' => 'datetime',
+        'needs_ts' => 'boolean',
     ];
 
     public function approvalRequest()
@@ -99,6 +100,15 @@ class ApprovalRequestItem extends Model
     public function currentStepNeedsTs(): bool
     {
         return $this->stepNeedsTs($this->currentStep?->step_number);
+    }
+
+    /**
+     * Item menunggu TS jika membutuhkan TS dan status belum 'done' atau spesifikasi kosong.
+     */
+    public function isWaitingForTs(): bool
+    {
+        return $this->needs_ts
+            && ($this->ts_status !== 'done' || trim((string) $this->ts_specification) === '');
     }
 
     /**

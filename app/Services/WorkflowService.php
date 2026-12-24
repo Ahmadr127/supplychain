@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\ApprovalRequestItem;
 use App\Models\ApprovalWorkflow;
 use App\Models\ApprovalItemStep;
+use App\Models\PurchasingItem;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
 
@@ -200,6 +201,98 @@ class WorkflowService
                 'kept_step_id'   => $lastApprovedStep?->id,
             ]);
         });
+    }
+
+    /**
+     * Simpan spesifikasi TS sebagai selesai, lalu lanjutkan approval yang tertahan.
+     * Mengembalikan true jika proses approval dilanjutkan.
+     */
+    public function completeTechnicalSupport(ApprovalRequestItem $item, string $specification): bool
+    {
+        return DB::transaction(function () use ($item, $specification) {
+            $wasWaiting = $item->isWaitingForTs();
+
+            $item->update([
+                'ts_specification' => $specification,
+                'ts_status'        => 'done',
+            ]);
+
+            return $wasWaiting && $this->resumeAfterTechnicalSupport($item);
+        });
+    }
+
+    /**
+     * Lanjutkan item yang tertahan di fase approval setelah TS selesai:
+     * - ada step approval berikutnya -> tetap 'on progress' + notifikasi approver
+     * - step berikutnya purchasing/release -> 'in_purchasing' + PurchasingItem
+     * - tidak ada step tersisa -> 'approved' + PurchasingItem + notifikasi requester
+     */
+    private function resumeAfterTechnicalSupport(ApprovalRequestItem $item): bool
+    {
+        $item->refresh();
+        $request = $item->approvalRequest;
+
+        if (!$request || $item->isWaitingForTs() || !in_array($item->status, ['pending', 'on progress'], true)) {
+            return false;
+        }
+
+        $lastApproved = ApprovalItemStep::where('approval_request_item_id', $item->id)
+            ->where('status', 'approved')
+            ->orderByDesc('step_number')
+            ->first();
+
+        if (!$lastApproved) {
+            return false;
+        }
+
+        $nextStep = ApprovalItemStep::where('approval_request_item_id', $item->id)
+            ->where('step_number', '>', $lastApproved->step_number)
+            ->whereNotIn('status', ['approved', 'skipped'])
+            ->orderBy('step_number')
+            ->first();
+
+        $needsApproval = $nextStep && !in_array($nextStep->step_phase, ['purchasing', 'release'], true);
+
+        if ($needsApproval) {
+            $item->update(['status' => 'on progress']);
+            app(NotificationService::class)->notifyApprovers($request);
+        } else {
+            if ($nextStep) {
+                $item->update(['status' => 'in_purchasing']);
+            } else {
+                $item->update([
+                    'status'      => 'approved',
+                    'approved_by' => $lastApproved->approved_by ?? auth()->id(),
+                    'approved_at' => now(),
+                ]);
+
+                if ($item->capex_item_id) {
+                    app(CapexAllocationService::class)->confirmAllocation($item);
+                }
+            }
+
+            PurchasingItem::firstOrCreate(
+                [
+                    'approval_request_id' => $item->approval_request_id,
+                    'master_item_id'      => $item->master_item_id,
+                ],
+                [
+                    'quantity' => $item->quantity,
+                    'status'   => 'unprocessed',
+                ]
+            );
+
+            app(NotificationService::class)->notifyPurchasingStaff($item);
+        }
+
+        $request->refreshStatus();
+        $request->refresh();
+
+        if ($request->status === 'approved') {
+            app(NotificationService::class)->notifyRequesterApproved($request);
+        }
+
+        return true;
     }
 
     /**

@@ -263,6 +263,12 @@ class ApprovalItemStep extends Model
         if (!$user)
             return false;
 
+        // Item yang masih menunggu pengisian Technical Support (TS) belum boleh
+        // diproses ke step berikutnya.
+        if ($this->requestItem?->isWaitingForTs()) {
+            return false;
+        }
+
         if ($this->isPurchasingPhase() || $this->step_type === 'purchasing') {
             return false;
         }
